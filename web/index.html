@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta
+      name="description"
+      content="Mapa de Mi Bici Tu Bici (Rosario): bicis y anclajes libres en cada estación, y cómo suele estar a cada hora."
+    />
+    <title>Mi Bici Pronóstico · Rosario</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Mi Bici Pronóstico</h1>
+        <p>Bicis públicas de Rosario</p>
+      </div>
+      <div class="mode" role="group" aria-label="¿Qué querés hacer?">
+        <button data-mode="retirar" aria-pressed="true">Quiero retirar</button>
+        <button data-mode="dejar" aria-pressed="false">Quiero dejar</button>
+      </div>
+      <button id="locate" class="locate">📍 Cerca mío</button>
+      <div id="summary" class="summary"><span class="muted">Cargando datos…</span></div>
+    </header>
+
+    <main>
+      <div id="map" aria-label="Mapa de estaciones"></div>
+      <div id="legend" class="legend"></div>
+      <aside id="panel" class="panel" aria-live="polite">
+        <div id="panel-body"></div>
+      </aside>
+    </main>
+
+    <footer class="credits">
+      Proyecto independiente con datos abiertos (GBFS) de Mi Bici Tu Bici ·
+      <a href="https://github.com/Julianmmz/mibici-pronostico">Código y datos</a>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

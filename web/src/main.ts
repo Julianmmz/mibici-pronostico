@@ -1,0 +1,383 @@
+import 'maplibre-gl/dist/maplibre-gl.css'
+import './style.css'
+import type { FeatureCollection } from 'geojson'
+import {
+  Map as MapLibre,
+  Marker,
+  NavigationControl,
+  setWorkerUrl,
+  type GeoJSONSource,
+  type MapLayerMouseEvent,
+} from 'maplibre-gl'
+// MapLibre busca su worker al lado de su propio archivo; al empaquetar con Vite hay que decirle dónde quedó.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import { renderDayChart } from './chart'
+import { loadLive, loadProfiles, loadStations, type LiveState, type Profiles, type Station } from './data'
+import {
+  available,
+  bucketOf,
+  dayTypeOf,
+  formatDistance,
+  level,
+  minutesAgo,
+  nearestUseful,
+  riskyWindows,
+  type Level,
+  type Mode,
+} from './logic'
+
+const REFRESH_MS = 2 * 60_000
+const ROSARIO: [number, number] = [-60.645, -32.948]
+
+const LEVEL_COLOR: Record<Level, string> = {
+  none: '#dc3c3d',
+  low: '#fbb315',
+  ok: '#0aac23',
+  off: '#9c9c9c',
+}
+
+const DAY_LABEL = { habil: 'día hábil', sabado: 'sábado', domingo: 'domingo' } as const
+const DAY_PLURAL = { habil: 'días hábiles', sabado: 'sábados', domingo: 'domingos' } as const
+
+interface AppState {
+  mode: Mode
+  stations: Station[]
+  live: LiveState | null
+  profiles: Profiles | null
+  selected: number | null
+  userLocation: { lat: number; lon: number } | null
+}
+
+const state: AppState = {
+  mode: (new URLSearchParams(location.search).get('modo') as Mode) === 'dejar' ? 'dejar' : 'retirar',
+  stations: [],
+  live: null,
+  profiles: null,
+  selected: Number(new URLSearchParams(location.search).get('estacion')) || null,
+  userLocation: null,
+}
+
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T
+const panel = $('#panel')
+const panelBody = $('#panel-body')
+
+setWorkerUrl(workerUrl)
+
+const map = new MapLibre({
+  container: 'map',
+  style: 'https://tiles.openfreemap.org/styles/positron',
+  center: ROSARIO,
+  zoom: 12.6,
+  attributionControl: { compact: true },
+})
+map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
+
+function geojson(): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: state.stations.map((s) => {
+      const status = state.live?.stations.get(s.id)
+      const lvl = level(status, state.mode)
+      return {
+        type: 'Feature',
+        id: s.id,
+        geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+        properties: {
+          id: s.id,
+          level: lvl,
+          label: status && lvl !== 'off' ? String(available(status, state.mode)) : '–',
+        },
+      }
+    }),
+  }
+}
+
+function addLayers() {
+  map.addSource('stations', { type: 'geojson', data: geojson() })
+  map.addLayer({
+    id: 'stations-circle',
+    type: 'circle',
+    source: 'stations',
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 6, 14, 12, 16, 16],
+      'circle-color': [
+        'match',
+        ['get', 'level'],
+        'none',
+        LEVEL_COLOR.none,
+        'low',
+        LEVEL_COLOR.low,
+        'ok',
+        LEVEL_COLOR.ok,
+        LEVEL_COLOR.off,
+      ],
+      'circle-stroke-color': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        '#191919',
+        '#ffffff',
+      ],
+      'circle-stroke-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3, 2],
+    },
+  })
+  map.addLayer({
+    id: 'stations-label',
+    type: 'symbol',
+    source: 'stations',
+    minzoom: 12.5,
+    layout: {
+      'text-field': ['get', 'label'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 9, 16, 13],
+      'text-allow-overlap': true,
+    },
+    paint: {
+      // Texto oscuro sobre amarillo para que se lea; blanco sobre el resto.
+      'text-color': ['match', ['get', 'level'], 'low', '#0b0b0b', '#ffffff'],
+    },
+  })
+
+  map.on('click', 'stations-circle', (e: MapLayerMouseEvent) => {
+    const id = Number(e.features?.[0]?.properties?.id)
+    if (id) select(id)
+  })
+  map.on('mouseenter', 'stations-circle', () => (map.getCanvas().style.cursor = 'pointer'))
+  map.on('mouseleave', 'stations-circle', () => (map.getCanvas().style.cursor = ''))
+}
+
+function refreshMap() {
+  ;(map.getSource('stations') as GeoJSONSource | undefined)?.setData(geojson())
+}
+
+function updateUrl() {
+  const params = new URLSearchParams()
+  if (state.mode === 'dejar') params.set('modo', 'dejar')
+  if (state.selected) params.set('estacion', String(state.selected))
+  const q = params.toString()
+  history.replaceState(null, '', q ? `?${q}` : location.pathname)
+}
+
+function select(id: number | null) {
+  if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: false })
+  state.selected = id
+  if (id) map.setFeatureState({ source: 'stations', id }, { selected: true })
+  updateUrl()
+  renderPanel()
+  if (id) reveal(id)
+}
+
+/** Mueve el mapa solo si la estación quedó fuera de la vista o tapada por el panel. */
+function reveal(id: number) {
+  const s = state.stations.find((x) => x.id === id)
+  if (!s) return
+  const box = map.getContainer().getBoundingClientRect()
+  const cover = panel.getBoundingClientRect()
+  const sheet = window.matchMedia('(max-width: 640px)').matches
+  const right = sheet ? 0 : box.right - cover.left
+  const bottom = sheet ? box.bottom - cover.top : 0
+  const pt = map.project([s.lon, s.lat])
+  const margin = 40
+  const visible =
+    pt.x > margin && pt.x < box.width - right - margin && pt.y > margin && pt.y < box.height - bottom - margin
+  if (visible) return
+  map.easeTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 14), offset: [-right / 2, -bottom / 2] })
+}
+
+function renderSummary() {
+  const live = state.live
+  if (!live) return
+  let bikes = 0
+  let empty = 0
+  let full = 0
+  for (const s of live.stations.values()) {
+    bikes += s.bikes
+    if (s.renting && s.bikes === 0) empty++
+    if (s.returning && s.docks === 0) full++
+  }
+  const ago = minutesAgo(live.updatedAt, new Date())
+  $('#summary').innerHTML = `
+    <span><strong>${bikes}</strong> bicis disponibles</span>
+    <span><strong>${empty}</strong> estaciones sin bicis</span>
+    <span><strong>${full}</strong> sin lugar</span>
+    <span class="muted">Actualizado hace ${ago} min</span>`
+}
+
+function renderPanel() {
+  const station = state.stations.find((s) => s.id === state.selected)
+  if (!station) {
+    panel.classList.remove('open')
+    renderIntro()
+    return
+  }
+  panel.classList.add('open')
+  const status = state.live?.stations.get(station.id)
+  const lvl = level(status, state.mode)
+  const now = new Date()
+  const unit = state.mode === 'retirar' ? 'bicis' : 'lugares para dejar'
+  const statusText: Record<Level, string> = {
+    ok: 'Disponible',
+    low: 'Quedan pocas',
+    none: state.mode === 'retirar' ? 'Sin bicis' : 'Sin lugar',
+    off: 'Fuera de servicio',
+  }
+
+  panelBody.innerHTML = `
+    <button class="close" aria-label="Cerrar">×</button>
+    <h2>${station.name}</h2>
+    <p class="muted">${station.address} · ${station.capacity} anclajes</p>
+    <div class="now">
+      <span class="badge" style="--c:${LEVEL_COLOR[lvl]}">${icon(lvl)} ${statusText[lvl]}</span>
+      <div class="big"><strong>${status ? available(status, state.mode) : '–'}</strong> ${unit} ahora</div>
+      ${
+        status
+          ? `<p class="muted">${status.bikes} bicis · ${status.docks} anclajes libres${
+              status.bikesDisabled ? ` · ${status.bikesDisabled} bicis fuera de servicio` : ''
+            }</p>`
+          : ''
+      }
+    </div>
+    <section id="typical"></section>`
+  panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = () => select(null)
+
+  const typical = panelBody.querySelector<HTMLElement>('#typical')!
+  const profiles = state.profiles
+  const kind = dayTypeOf(now)
+  const profile = profiles?.stations[String(station.id)]?.[kind]
+  if (!profiles || !profile) {
+    typical.innerHTML = `<h3>Un ${DAY_LABEL[kind]} típico</h3>
+      <p class="muted">Todavía no hay suficientes datos de esta estación para un ${DAY_LABEL[kind]}.
+      El recolector guarda el estado cada 5 minutos: en unos días va a aparecer acá.</p>`
+    return
+  }
+
+  const days = profiles.days[kind]
+  const windows = riskyWindows(profile, state.mode, profiles.bucketMinutes)
+  typical.innerHTML = `<h3>Un ${DAY_LABEL[kind]} típico</h3>
+    <p>${
+      windows.length
+        ? `Suele quedarse ${state.mode === 'retirar' ? 'sin bicis' : 'sin lugar'} entre las <strong>${windows.join('</strong> y las <strong>')}</strong>.`
+        : `No suele quedarse ${state.mode === 'retirar' ? 'sin bicis' : 'sin lugar'}.`
+    }</p>
+    <div id="chart"></div>
+    <p class="note">Basado en ${days} ${days === 1 ? DAY_LABEL[kind] : DAY_PLURAL[kind]} de datos${
+      days < 4 ? '. Todavía son pocos: el patrón se va a ir afinando con el tiempo' : ''
+    }.</p>`
+  renderDayChart(typical.querySelector<HTMLElement>('#chart')!, {
+    profile,
+    mode: state.mode,
+    capacity: station.capacity,
+    bucketMinutes: profiles.bucketMinutes,
+    nowBucket: bucketOf(now, profiles.bucketMinutes),
+    nowValue: status && lvl !== 'off' ? available(status, state.mode) : null,
+  })
+}
+
+function renderIntro() {
+  const near =
+    state.userLocation && state.live
+      ? nearestUseful(state.userLocation, state.stations, state.live.stations, state.mode)
+      : []
+  panelBody.innerHTML = near.length
+    ? `<h2>Cerca tuyo</h2>
+       <ol class="near">${near
+         .map(
+           (n) => `<li><button data-id="${n.station.id}">
+              <strong>${n.station.name}</strong>
+              <span>${n.count} ${state.mode === 'retirar' ? 'bicis' : 'lugares'} · ${formatDistance(n.meters)}</span>
+            </button></li>`,
+         )
+         .join('')}</ol>`
+    : ''
+  panelBody.querySelectorAll<HTMLButtonElement>('.near button').forEach((b) => {
+    b.onclick = () => {
+      select(Number(b.dataset.id))
+    }
+  })
+  panel.classList.toggle('open', near.length > 0)
+}
+
+function icon(lvl: Level): string {
+  return { ok: '●', low: '▲', none: '✕', off: '–' }[lvl]
+}
+
+function setMode(mode: Mode) {
+  state.mode = mode
+  document.querySelectorAll<HTMLButtonElement>('.mode button').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.mode === mode))
+  })
+  updateUrl()
+  refreshMap()
+  renderPanel()
+  renderLegend()
+}
+
+function renderLegend() {
+  const none = state.mode === 'retirar' ? 'Sin bicis' : 'Sin lugar'
+  $('#legend').innerHTML = (
+    [
+      ['ok', '5', 'Disponible'],
+      ['low', '2', 'Quedan 1 o 2'],
+      ['none', '0', none],
+      ['off', '–', 'Fuera de servicio'],
+    ] as [Level, string, string][]
+  )
+    .map(
+      ([l, n, t]) =>
+        `<span><b class="dot${l === 'low' ? ' dark' : ''}" style="background:${LEVEL_COLOR[l]}">${n}</b>${t}</span>`,
+    )
+    .join('')
+}
+
+async function refreshLive() {
+  try {
+    state.live = await loadLive()
+    refreshMap()
+    renderSummary()
+    if (state.selected) renderPanel()
+  } catch (err) {
+    $('#summary').innerHTML = `<span class="error">No se pudo actualizar (${(err as Error).message})</span>`
+  }
+}
+
+function locate() {
+  if (!navigator.geolocation) return
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      state.userLocation = { lat: pos.coords.latitude, lon: pos.coords.longitude }
+      new Marker({ color: '#257de0' }).setLngLat([pos.coords.longitude, pos.coords.latitude]).addTo(map)
+      map.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 15 })
+      select(null)
+    },
+    () => alert('No pudimos obtener tu ubicación.'),
+    { enableHighAccuracy: true, timeout: 10_000 },
+  )
+}
+
+async function start() {
+  document.querySelectorAll<HTMLButtonElement>('.mode button').forEach((b) => {
+    b.onclick = () => setMode(b.dataset.mode as Mode)
+  })
+  $('#locate').onclick = locate
+  renderLegend()
+  setMode(state.mode)
+
+  const [stations, live, profiles] = await Promise.all([loadStations(), loadLive(), loadProfiles()])
+  state.stations = stations
+  state.live = live
+  state.profiles = profiles
+  renderSummary()
+
+  const ready = () => {
+    addLayers()
+    if (state.selected) select(state.selected)
+  }
+  if (map.isStyleLoaded()) ready()
+  else map.once('load', ready)
+
+  setInterval(refreshLive, REFRESH_MS)
+}
+
+start().catch((err) => {
+  $('#summary').innerHTML =
+    `<span class="error">No se pudieron cargar los datos (${(err as Error).message}).</span>`
+})

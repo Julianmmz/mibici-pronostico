@@ -32,7 +32,7 @@ operador, Bike to Bike).
   desde la compu de Julián. El repo MaxHalford/bike-sharing-history tiene snapshots de Rosario.
 - Clima para el modelo: Open-Meteo (sin clave), `api.open-meteo.com` y `archive-api.open-meteo.com`.
 
-## Arquitectura actual (v0.1: recolección)
+## Arquitectura actual (v0.2: recolección + mapa)
 
 - Python 3.12+, `uv`, `ruff`, `pytest`. El recolector usa **solo la biblioteca estándar** para que el
   workflow sea rápido (no instala nada).
@@ -43,19 +43,37 @@ operador, Bike to Bike).
 - `src/mibici/history.py`: `expand_day()` reconstruye el estado completo en cada momento.
 - `.github/workflows/collect.yml`: cada 5 min (GitHub puede demorarlo), commitea los datos. **Solo corre si
   el repo es público** (en privados los minutos de Actions no alcanzan: ~8.600 ejecuciones por mes).
-- `.github/workflows/ci.yml`: ruff + pytest, ignorando commits de datos.
+- `src/mibici/profiles.py`: "día típico" por estación y tipo de día (habil/sabado/domingo, sin feriados
+  todavía) en franjas de 30 min: bicis y anclajes promedio, y proporción del tiempo vacía (con alquiler
+  habilitado) o llena. Salida: `data/derived/profiles.json`. `.github/workflows/profiles.yml` lo corre cada
+  hora (mismo grupo de concurrencia que la recolección).
+- `.github/workflows/ci.yml`: job `python` (ruff + pytest) y job `web` (prettier, vitest, build), ignorando
+  commits de datos.
+
+### Web (`web/`)
+
+- Vite + TypeScript sin framework + MapLibre GL v6, mapa base OpenFreeMap positron. vitest y prettier (sin
+  punto y coma, comillas simples, ancho 110).
+- `src/data.ts`: en producción lee `data/` desde `raw.githubusercontent.com` (permite CORS); en desarrollo, un
+  plugin de `vite.config.ts` sirve `../data` (o `MIBICI_DATA_DIR`) en `/data/`.
+- `src/logic.ts` (lógica pura, con tests), `src/chart.ts` (gráfico SVG del día típico), `src/main.ts`.
+- MapLibre v6 necesita `setWorkerUrl` con el worker importado como `?url`; si no, el worker no carga.
+- Paleta de estados (siempre con número/etiqueta, nunca solo color): ok #0aac23, pocas #fbb315 (texto oscuro),
+  sin #dc3c3d, fuera de servicio #9c9c9c. Serie azul #257de0. Rampa azul secuencial para "qué tan seguido".
+- `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
+  `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 
 ## Próximos pasos (en orden)
 
-1. Hacer el repo público para que arranque la recolección, y dejarla correr 2–4 semanas.
+1. (Hecho: el repo es público.) Dejar correr la recolección 2–4 semanas.
 2. Análisis exploratorio (notebook o script): curvas por estación, hora y día; estaciones que se vacían o
    llenan; frecuencia real de las observaciones (los cron de Actions se atrasan).
 3. Modelo: primero líneas base (persistencia, promedio histórico por estación/hora/día), después un modelo
    de gradient boosting con hora, día, feriados, clima y estado reciente. Métrica: error en bicis y acierto
    en "¿va a haber al menos 1 bici / 1 anclaje?". Validación temporal (nunca mezclar futuro en el
    entrenamiento).
-4. Web estática (mapa con MapLibre o Leaflet) en GitHub Pages: estado actual, pronóstico y día típico por
-   estación. Las predicciones se precalculan en un workflow y se publican como JSON.
+4. Web: ya tiene estado actual y día típico. Falta sumar el pronóstico (precalculado en un workflow y
+   publicado como JSON en `data/derived/`), modo oscuro y feriados en los perfiles.
 5. Alertas (bot de Telegram o notificaciones web).
 
 ## Comandos
@@ -63,8 +81,11 @@ operador, Bike to Bike).
 ```bash
 uv sync
 uv run python -m mibici.collect   # una observación a data/
+uv run python -m mibici.profiles  # día típico a data/derived/
 uv run pytest
 uv run ruff format . && uv run ruff check .
+cd web && npm install && npm run dev   # mapa en desarrollo con los datos locales
+cd web && npm run format && npm test && npm run build
 ```
 
 ## Convenciones
