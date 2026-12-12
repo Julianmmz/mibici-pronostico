@@ -25,7 +25,8 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
   registro. No envía cabeceras CORS, así que un navegador no puede leerlo directo: por eso guardamos los
   datos nosotros.
 - **Sin servidor:** el recolector corre en GitHub Actions y commitea los datos al repo (el patrón
-  _git scraping_). El historial completo queda versionado y es público.
+  _git scraping_). El historial completo queda versionado y es público. Como el cron de GitHub es poco puntual, un servicio
+  externo dispara el workflow cada 5 minutos ([cómo está armado](docs/disparo-externo.md)).
 - **Día típico:** cada hora se recalcula, por estación y tipo de día (hábil, sábado, domingo), el promedio de
   bicis y anclajes en franjas de 30 minutos y qué tan seguido queda vacía o llena.
 - **Mapa:** una web estática (Vite + TypeScript + [MapLibre](https://maplibre.org), mapa base de

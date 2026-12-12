@@ -43,6 +43,9 @@ operador, Bike to Bike).
 - `src/mibici/history.py`: `expand_day()` reconstruye el estado completo en cada momento.
 - `.github/workflows/collect.yml`: cada 5 min (GitHub puede demorarlo), commitea los datos. **Solo corre si
   el repo es público** (en privados los minutos de Actions no alcanzan: ~8.600 ejecuciones por mes).
+  Como el cron de GitHub es poco puntual, cron-job.org lo dispara cada 5 min por la API
+  (`workflow_dispatch`, token fine-grained solo con Actions: write); pasos en `docs/disparo-externo.md`. El
+  cron de GitHub queda de respaldo. Cambiar `collect.yml` reinicia el registro del cron en GitHub.
 - `src/mibici/profiles.py`: "día típico" por estación y tipo de día (habil/sabado/domingo, sin feriados
   todavía) en franjas de 30 min: bicis y anclajes promedio, y proporción del tiempo vacía (con alquiler
   habilitado) o llena. Salida: `data/derived/profiles.json`. `.github/workflows/profiles.yml` lo corre cada
