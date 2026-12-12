@@ -60,6 +60,11 @@ operador, Bike to Bike).
 - MapLibre v6 necesita `setWorkerUrl` con el worker importado como `?url`; si no, el worker no carga.
 - Paleta de estados (siempre con número/etiqueta, nunca solo color): ok #0aac23, pocas #fbb315 (texto oscuro),
   sin #dc3c3d, fuera de servicio #9c9c9c. Serie azul #257de0. Rampa azul secuencial para "qué tan seguido".
+- Modo oscuro: `src/theme.ts` (sistema o elección guardada en localStorage `tema`; un script en `index.html`
+  lo aplica antes del primer pintado). Los colores de la interfaz y del gráfico son variables CSS
+  (`:root[data-theme='dark']`), así que cambiar de tema no redibuja nada; el mapa cambia entre los estilos
+  OpenFreeMap `positron` y `dark`, y `addLayers()` vuelve a agregar las capas en `style.load`. Valores oscuros
+  de la paleta dataviz: superficie #191919, serie #338ced, grilla #303030, rampa validada con el script.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 
@@ -73,7 +78,7 @@ operador, Bike to Bike).
    en "¿va a haber al menos 1 bici / 1 anclaje?". Validación temporal (nunca mezclar futuro en el
    entrenamiento).
 4. Web: ya tiene estado actual y día típico. Falta sumar el pronóstico (precalculado en un workflow y
-   publicado como JSON en `data/derived/`), modo oscuro y feriados en los perfiles.
+   publicado como JSON en `data/derived/`) y feriados en los perfiles.
 5. Alertas (bot de Telegram o notificaciones web).
 
 ## Comandos

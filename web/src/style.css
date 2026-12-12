@@ -1,10 +1,24 @@
 :root {
+  color-scheme: light;
   --text: #191919;
   --muted: #666666;
-  --line: #e7e7e7;
+  --line: #e7e7e7; /* también la grilla del gráfico */
+  --axis: #c2c2c2;
   --accent: #257de0;
+  --series: #257de0;
   --surface: #ffffff;
+  --raised: #ffffff;
   --bg: #f4f5f7;
+  --glass: rgb(255 255 255 / 0.94);
+  --shadow: rgb(0 0 0 / 0.15);
+  --error: #b42318;
+  /* Rampa secuencial azul para "qué tan seguido": el extremo "nunca" se funde con la superficie. */
+  --ramp-0: #eceff3;
+  --ramp-1: #cce3fd;
+  --ramp-2: #9dc8f7;
+  --ramp-3: #519ced;
+  --ramp-4: #2370cd;
+  --ramp-5: #0f4a96;
   font-family:
     system-ui,
     -apple-system,
@@ -13,6 +27,29 @@
     sans-serif;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Modo oscuro: los mismos tonos, con los pasos elegidos para la superficie oscura (no es una inversión). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --text: #efefef;
+  --muted: #9c9c9c;
+  --line: #303030;
+  --axis: #474747;
+  --accent: #6aabf1;
+  --series: #338ced;
+  --surface: #191919;
+  --raised: #2e2e2e;
+  --bg: #0b0b0b;
+  --glass: rgb(25 25 25 / 0.94);
+  --shadow: rgb(0 0 0 / 0.5);
+  --error: #f97066;
+  --ramp-0: #2a2a2a;
+  --ramp-1: #1757ac;
+  --ramp-2: #2370cd;
+  --ramp-3: #338ced;
+  --ramp-4: #84b9f3;
+  --ramp-5: #cce3fd;
 }
 
 * {
@@ -72,20 +109,27 @@ body {
 }
 
 .mode button[aria-pressed='true'] {
-  background: var(--surface);
+  background: var(--raised);
   color: var(--text);
   font-weight: 600;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
 }
 
-.locate {
+.locate,
+.theme {
   border: 1px solid var(--line);
   background: var(--surface);
+  color: var(--text);
   padding: 7px 12px;
   border-radius: 999px;
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+}
+
+.theme {
+  width: 36px;
+  padding: 7px 0;
 }
 
 .summary {
@@ -101,7 +145,7 @@ body {
 }
 
 .error {
-  color: #b42318;
+  color: var(--error);
 }
 
 main {
@@ -123,10 +167,10 @@ main {
   gap: 6px 12px;
   padding: 8px 10px;
   max-width: calc(100% - 24px);
-  background: rgb(255 255 255 / 0.94);
+  background: var(--glass);
   border-radius: 10px;
   font-size: 12px;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+  box-shadow: 0 1px 4px var(--shadow);
 }
 
 .legend .dot {
@@ -164,7 +208,7 @@ main {
   overflow-y: auto;
   background: var(--surface);
   border-radius: 14px;
-  box-shadow: 0 4px 20px rgb(0 0 0 / 0.15);
+  box-shadow: 0 4px 20px var(--shadow);
   display: none;
 }
 
@@ -202,6 +246,7 @@ main {
   border: 0;
   border-radius: 50%;
   background: var(--bg);
+  color: var(--text);
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
@@ -217,9 +262,9 @@ main {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  background: color-mix(in srgb, var(--c) 16%, white);
+  background: color-mix(in srgb, var(--c) 18%, var(--surface));
   color: var(--text);
-  border: 1px solid color-mix(in srgb, var(--c) 55%, white);
+  border: 1px solid color-mix(in srgb, var(--c) 60%, var(--surface));
 }
 
 .big {
@@ -261,13 +306,48 @@ main {
   fill: var(--text);
 }
 
+.chart .grid {
+  stroke: var(--line);
+}
+
+.chart .baseline {
+  stroke: var(--axis);
+}
+
+.chart .series {
+  fill: none;
+  stroke: var(--series);
+}
+
+.chart .series-dot {
+  fill: var(--series);
+}
+
+.chart .now-line {
+  stroke: var(--muted);
+}
+
+.chart .now-dot {
+  fill: var(--text);
+  stroke: var(--surface);
+}
+
+.chart .cross {
+  stroke: var(--text);
+}
+
+.chart .no-data {
+  fill: var(--surface);
+  stroke: var(--line);
+}
+
 .tooltip {
   position: absolute;
   top: -4px;
   transform: translate(-50%, -100%);
   padding: 6px 9px;
   background: var(--text);
-  color: #fff;
+  color: var(--surface);
   border-radius: 8px;
   font-size: 12px;
   line-height: 1.4;
@@ -326,6 +406,7 @@ main {
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
+  color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -348,6 +429,33 @@ main {
   color: var(--accent);
 }
 
+/* Controles de MapLibre en modo oscuro. */
+[data-theme='dark'] .maplibregl-ctrl-group {
+  background: var(--raised);
+}
+
+[data-theme='dark'] .maplibregl-ctrl-group button + button {
+  border-top-color: var(--line);
+}
+
+[data-theme='dark'] .maplibregl-ctrl button .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+
+[data-theme='dark'] .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: var(--glass);
+  color: var(--muted);
+}
+
+[data-theme='dark'] .maplibregl-ctrl-attrib a {
+  color: var(--text);
+}
+
+[data-theme='dark'] .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+  background-color: transparent;
+}
+
 /* Celular: el panel se vuelve una hoja que sube desde abajo. */
 @media (max-width: 640px) {
   .topbar {
@@ -366,6 +474,12 @@ main {
   .mode button,
   .locate {
     padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .theme {
+    width: 32px;
+    padding: 6px 0;
     font-size: 13px;
   }
 

@@ -9,6 +9,19 @@
       content="Mapa de Mi Bici Tu Bici (Rosario): bicis y anclajes libres en cada estación, y cómo suele estar a cada hora."
     />
     <title>Mi Bici Pronóstico · Rosario</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Tema antes del primer pintado, para que no haya un destello claro (la lógica completa está en theme.ts).
+      try {
+        const t = localStorage.getItem('tema')
+        document.documentElement.dataset.theme =
+          t === 'light' || t === 'dark'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+      } catch {}
+    </script>
   </head>
   <body>
     <header class="topbar">
@@ -21,6 +34,7 @@
         <button data-mode="dejar" aria-pressed="false">Quiero dejar</button>
       </div>
       <button id="locate" class="locate">📍 Cerca mío</button>
+      <button id="theme" class="theme" aria-label="Cambiar tema"></button>
       <div id="summary" class="summary"><span class="muted">Cargando datos…</span></div>
     </header>
 

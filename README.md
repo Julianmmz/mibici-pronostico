@@ -42,6 +42,7 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
 - **Cerca mío:** las 3 estaciones más cercanas que tienen lo que buscás.
 - El estado se refleja en la URL (`?modo=dejar&estacion=12`) para compartir un link directo.
 - Los estados no dependen solo del color: cada estación lleva su número y cada estado su etiqueta.
+- **Modo oscuro:** sigue la configuración del sistema y se puede forzar con el botón 🌙/☀️ (queda guardado).
 
 ## Datos
 
@@ -86,7 +87,8 @@ npm run build
 - [ ] Análisis exploratorio: patrones por estación, hora y día; estaciones que se vacían o se llenan.
 - [ ] Modelo de pronóstico (bicis y anclajes a 15, 30 y 60 minutos) evaluado contra líneas base simples.
 - [x] Mapa web con el estado actual y el "día típico" de cada estación.
-- [ ] Pronóstico en el mapa y modo oscuro.
+- [x] Modo oscuro.
+- [ ] Pronóstico en el mapa.
 - [ ] Alertas: "avisame si mi estación se está quedando sin bicis".
 
 ## Aviso

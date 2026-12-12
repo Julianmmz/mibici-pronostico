@@ -7,22 +7,17 @@ const H = 150
 const PAD = { left: 30, right: 10, top: 12, bottom: 22 }
 const STRIP_H = 12
 
-/** Escala secuencial de un solo tono (azul): más oscuro = pasa más seguido. */
-const RAMP: [number, string][] = [
-  [0, '#eceff3'],
-  [0.1, '#cce3fd'],
-  [0.25, '#9dc8f7'],
-  [0.5, '#519ced'],
-  [0.75, '#2370cd'],
-  [1.01, '#0f4a96'],
-]
+/** Límites superiores de cada paso de la rampa; los colores son --ramp-0…5 en style.css (claro y oscuro). */
+const RAMP_STEPS = [0, 0.1, 0.25, 0.5, 0.75]
 
-export function rampColor(share: number | null): string {
-  if (share === null) return '#ffffff'
-  if (share === 0) return RAMP[0][1]
-  for (let i = 1; i < RAMP.length; i++) if (share <= RAMP[i][0]) return RAMP[i][1]
-  return RAMP[RAMP.length - 1][1]
+/** Paso de la rampa secuencial (0 = nunca … 5 = casi siempre), o null si no hay datos. */
+export function rampStep(share: number | null): number | null {
+  if (share === null) return null
+  const i = RAMP_STEPS.findIndex((limit) => share <= limit)
+  return i === -1 ? RAMP_STEPS.length : i
 }
+
+const rampFill = (step: number) => `fill: var(--ramp-${step})`
 
 function el<K extends keyof SVGElementTagNameMap>(
   name: K,
@@ -76,7 +71,7 @@ export function renderDayChart(container: HTMLElement, opts: ChartOptions): void
         x2: W - PAD.right,
         y1: y(v),
         y2: y(v),
-        stroke: v === 0 ? '#c2c2c2' : '#e7e7e7',
+        class: v === 0 ? 'baseline' : 'grid',
         'stroke-width': 1,
       }),
     )
@@ -107,13 +102,12 @@ export function renderDayChart(container: HTMLElement, opts: ChartOptions): void
     // Un tramo de un solo punto no se ve como línea: se dibuja como marca.
     if (!d.includes('L')) {
       const [cx, cy] = d.slice(1).split(',')
-      svg.append(el('circle', { cx, cy, r: 2.5, fill: '#257de0' }))
+      svg.append(el('circle', { cx, cy, r: 2.5, class: 'series-dot' }))
     } else {
       svg.append(
         el('path', {
           d,
-          fill: 'none',
-          stroke: '#257de0',
+          class: 'series',
           'stroke-width': 2,
           'stroke-linejoin': 'round',
           'stroke-linecap': 'round',
@@ -129,7 +123,7 @@ export function renderDayChart(container: HTMLElement, opts: ChartOptions): void
       x2: x(nowBucket),
       y1: PAD.top,
       y2: PAD.top + plotH,
-      stroke: '#666666',
+      class: 'now-line',
       'stroke-width': 1,
       'stroke-dasharray': '3 3',
     }),
@@ -140,8 +134,7 @@ export function renderDayChart(container: HTMLElement, opts: ChartOptions): void
         cx: x(nowBucket),
         cy: y(nowValue),
         r: 4.5,
-        fill: '#191919',
-        stroke: '#ffffff',
+        class: 'now-dot',
         'stroke-width': 2,
       }),
     )
@@ -159,6 +152,7 @@ export function renderDayChart(container: HTMLElement, opts: ChartOptions): void
   const stripY = H + 4
   const cellW = plotW / buckets
   shares.forEach((share, i) => {
+    const step = rampStep(share)
     svg.append(
       el('rect', {
         x: PAD.left + i * cellW + 0.5,
@@ -166,8 +160,7 @@ export function renderDayChart(container: HTMLElement, opts: ChartOptions): void
         width: Math.max(cellW - 1, 1),
         height: STRIP_H,
         rx: 1.5,
-        fill: rampColor(share),
-        stroke: share === null ? '#e7e7e7' : 'none',
+        ...(step === null ? { class: 'no-data' } : { style: rampFill(step) }),
       }),
     )
   })
@@ -179,7 +172,7 @@ export function renderDayChart(container: HTMLElement, opts: ChartOptions): void
   const cross = el('line', {
     y1: PAD.top,
     y2: stripY + STRIP_H,
-    stroke: '#191919',
+    class: 'cross',
     'stroke-width': 1,
     opacity: 0,
   })
@@ -226,7 +219,7 @@ export function renderDayChart(container: HTMLElement, opts: ChartOptions): void
       [0.6, 'seguido'],
       [0.9, 'casi siempre'],
     ]
-      .map(([s, t]) => `<span><i style="background:${rampColor(s as number)}"></i>${t}</span>`)
+      .map(([s, t]) => `<span><i style="background: var(--ramp-${rampStep(s as number)})"></i>${t}</span>`)
       .join('')}`
 
   container.append(svg, tooltip, legend, dataTable(opts, values, shares, unit))

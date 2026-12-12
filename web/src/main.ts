@@ -12,6 +12,7 @@ import {
 // MapLibre busca su worker al lado de su propio archivo; al empaquetar con Vite hay que decirle dónde quedó.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { renderDayChart } from './chart'
+import { currentTheme, initTheme, type Theme } from './theme'
 import { loadLive, loadProfiles, loadStations, type LiveState, type Profiles, type Station } from './data'
 import {
   available,
@@ -28,6 +29,17 @@ import {
 
 const REFRESH_MS = 2 * 60_000
 const ROSARIO: [number, number] = [-60.645, -32.948]
+
+const MAP_STYLE: Record<Theme, string> = {
+  light: 'https://tiles.openfreemap.org/styles/positron',
+  dark: 'https://tiles.openfreemap.org/styles/dark',
+}
+
+/** Anillo de cada estación (el color de la superficie) y de la seleccionada (el de la tinta). */
+const RING: Record<Theme, { normal: string; selected: string }> = {
+  light: { normal: '#ffffff', selected: '#191919' },
+  dark: { normal: '#191919', selected: '#efefef' },
+}
 
 const LEVEL_COLOR: Record<Level, string> = {
   none: '#dc3c3d',
@@ -63,9 +75,15 @@ const panelBody = $('#panel-body')
 
 setWorkerUrl(workerUrl)
 
+const theme = initTheme((t) => {
+  renderThemeButton()
+  // Al cambiar el estilo del mapa se pierden las capas propias: se vuelven a agregar en 'style.load'.
+  map.setStyle(MAP_STYLE[t])
+})
+
 const map = new MapLibre({
   container: 'map',
-  style: 'https://tiles.openfreemap.org/styles/positron',
+  style: MAP_STYLE[currentTheme()],
   center: ROSARIO,
   zoom: 12.6,
   attributionControl: { compact: true },
@@ -93,6 +111,8 @@ function geojson(): FeatureCollection {
 }
 
 function addLayers() {
+  if (map.getSource('stations')) return
+  const ring = RING[currentTheme()]
   map.addSource('stations', { type: 'geojson', data: geojson() })
   map.addLayer({
     id: 'stations-circle',
@@ -114,8 +134,8 @@ function addLayers() {
       'circle-stroke-color': [
         'case',
         ['boolean', ['feature-state', 'selected'], false],
-        '#191919',
-        '#ffffff',
+        ring.selected,
+        ring.normal,
       ],
       'circle-stroke-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3, 2],
     },
@@ -136,13 +156,7 @@ function addLayers() {
       'text-color': ['match', ['get', 'level'], 'low', '#0b0b0b', '#ffffff'],
     },
   })
-
-  map.on('click', 'stations-circle', (e: MapLayerMouseEvent) => {
-    const id = Number(e.features?.[0]?.properties?.id)
-    if (id) select(id)
-  })
-  map.on('mouseenter', 'stations-circle', () => (map.getCanvas().style.cursor = 'pointer'))
-  map.on('mouseleave', 'stations-circle', () => (map.getCanvas().style.cursor = ''))
+  if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: true })
 }
 
 function refreshMap() {
@@ -158,9 +172,12 @@ function updateUrl() {
 }
 
 function select(id: number | null) {
-  if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: false })
+  // Si las capas todavía no están, addLayers() marca la seleccionada cuando se agregan.
+  const layers = Boolean(map.getSource('stations'))
+  if (layers && state.selected)
+    map.setFeatureState({ source: 'stations', id: state.selected }, { selected: false })
   state.selected = id
-  if (id) map.setFeatureState({ source: 'stations', id }, { selected: true })
+  if (layers && id) map.setFeatureState({ source: 'stations', id }, { selected: true })
   updateUrl()
   renderPanel()
   if (id) reveal(id)
@@ -296,6 +313,14 @@ function renderIntro() {
   panel.classList.toggle('open', near.length > 0)
 }
 
+function renderThemeButton() {
+  const dark = currentTheme() === 'dark'
+  const button = $('#theme')
+  button.textContent = dark ? '☀️' : '🌙'
+  button.setAttribute('aria-label', dark ? 'Pasar a modo claro' : 'Pasar a modo oscuro')
+  button.title = button.getAttribute('aria-label')!
+}
+
 function icon(lvl: Level): string {
   return { ok: '●', low: '▲', none: '✕', off: '–' }[lvl]
 }
@@ -358,6 +383,8 @@ async function start() {
     b.onclick = () => setMode(b.dataset.mode as Mode)
   })
   $('#locate').onclick = locate
+  $('#theme').onclick = theme.toggle
+  renderThemeButton()
   renderLegend()
   setMode(state.mode)
 
@@ -367,12 +394,16 @@ async function start() {
   state.profiles = profiles
   renderSummary()
 
-  const ready = () => {
-    addLayers()
-    if (state.selected) select(state.selected)
-  }
-  if (map.isStyleLoaded()) ready()
-  else map.once('load', ready)
+  // Los eventos por capa quedan registrados en el mapa, así que sobreviven a los cambios de estilo.
+  map.on('click', 'stations-circle', (e: MapLayerMouseEvent) => {
+    const id = Number(e.features?.[0]?.properties?.id)
+    if (id) select(id)
+  })
+  map.on('mouseenter', 'stations-circle', () => (map.getCanvas().style.cursor = 'pointer'))
+  map.on('mouseleave', 'stations-circle', () => (map.getCanvas().style.cursor = ''))
+  map.on('style.load', addLayers)
+  if (map.isStyleLoaded()) addLayers()
+  if (state.selected) select(state.selected)
 
   setInterval(refreshLive, REFRESH_MS)
 }
