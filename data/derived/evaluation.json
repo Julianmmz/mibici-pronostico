@@ -1,0 +1,232 @@
+{
+ "generatedAt": "2026-12-12T22:15:50Z",
+ "train": {
+  "from": "2026-12-12T19:33:01Z",
+  "to": "2026-12-12T21:31:01Z",
+  "snapshots": 11
+ },
+ "test": {
+  "from": "2026-12-12T21:35:01Z",
+  "to": "2026-12-12T22:15:02Z",
+  "snapshots": 9
+ },
+ "results": [
+  {
+   "model": "persistencia",
+   "horizonMinutes": 15,
+   "target": "bikes",
+   "n": 480,
+   "mae": 0.681,
+   "rmse": 1.269,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "persistencia",
+   "horizonMinutes": 15,
+   "target": "docks",
+   "n": 480,
+   "mae": 0.679,
+   "rmse": 1.25,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "persistencia",
+   "horizonMinutes": 30,
+   "target": "bikes",
+   "n": 288,
+   "mae": 1.09,
+   "rmse": 1.734,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "persistencia",
+   "horizonMinutes": 30,
+   "target": "docks",
+   "n": 288,
+   "mae": 1.094,
+   "rmse": 1.727,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "persistencia",
+   "horizonMinutes": 60,
+   "target": "bikes",
+   "n": 0,
+   "mae": null,
+   "rmse": null,
+   "accuracy": null,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": null
+  },
+  {
+   "model": "persistencia",
+   "horizonMinutes": 60,
+   "target": "docks",
+   "n": 0,
+   "mae": null,
+   "rmse": null,
+   "accuracy": null,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": null
+  },
+  {
+   "model": "día típico",
+   "horizonMinutes": 15,
+   "target": "bikes",
+   "n": 480,
+   "mae": 0.725,
+   "rmse": 1.276,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "día típico",
+   "horizonMinutes": 15,
+   "target": "docks",
+   "n": 480,
+   "mae": 0.715,
+   "rmse": 1.232,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "día típico",
+   "horizonMinutes": 30,
+   "target": "bikes",
+   "n": 288,
+   "mae": 1.09,
+   "rmse": 1.734,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "día típico",
+   "horizonMinutes": 30,
+   "target": "docks",
+   "n": 288,
+   "mae": 1.094,
+   "rmse": 1.727,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "día típico",
+   "horizonMinutes": 60,
+   "target": "bikes",
+   "n": 0,
+   "mae": null,
+   "rmse": null,
+   "accuracy": null,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": null
+  },
+  {
+   "model": "día típico",
+   "horizonMinutes": 60,
+   "target": "docks",
+   "n": 0,
+   "mae": null,
+   "rmse": null,
+   "accuracy": null,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": null
+  },
+  {
+   "model": "tendencia típica",
+   "horizonMinutes": 15,
+   "target": "bikes",
+   "n": 480,
+   "mae": 0.681,
+   "rmse": 1.269,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "tendencia típica",
+   "horizonMinutes": 15,
+   "target": "docks",
+   "n": 480,
+   "mae": 0.679,
+   "rmse": 1.25,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "tendencia típica",
+   "horizonMinutes": 30,
+   "target": "bikes",
+   "n": 288,
+   "mae": 1.09,
+   "rmse": 1.734,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "tendencia típica",
+   "horizonMinutes": 30,
+   "target": "docks",
+   "n": 288,
+   "mae": 1.094,
+   "rmse": 1.727,
+   "accuracy": 1.0,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": 0.0
+  },
+  {
+   "model": "tendencia típica",
+   "horizonMinutes": 60,
+   "target": "bikes",
+   "n": 0,
+   "mae": null,
+   "rmse": null,
+   "accuracy": null,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": null
+  },
+  {
+   "model": "tendencia típica",
+   "horizonMinutes": 60,
+   "target": "docks",
+   "n": 0,
+   "mae": null,
+   "rmse": null,
+   "accuracy": null,
+   "emptyRecall": null,
+   "emptyPrecision": null,
+   "emptyShare": null
+  }
+ ],
+ "testDays": 7
+}
