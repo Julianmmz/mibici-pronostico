@@ -28,7 +28,9 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
   _git scraping_). El historial completo queda versionado y es público. Como el cron de GitHub es poco puntual, un servicio
   externo dispara el workflow cada 5 minutos ([cómo está armado](docs/disparo-externo.md)).
 - **Día típico:** cada hora se recalcula, por estación y tipo de día (hábil, sábado, domingo), el promedio de
-  bicis y anclajes en franjas de 30 minutos y qué tan seguido queda vacía o llena.
+  bicis y anclajes en franjas de 30 minutos y qué tan seguido queda vacía o llena. Los feriados nacionales
+  (incluidos trasladables y puentes) cuentan como domingo; la lista sale de
+  [ArgentinaDatos](https://github.com/enzonotario/esjs-argentina-datos-api) y se actualiza cada semana.
 - **Mapa:** una web estática (Vite + TypeScript + [MapLibre](https://maplibre.org), mapa base de
   [OpenFreeMap](https://openfreemap.org)) que lee los archivos del repo directo desde
   `raw.githubusercontent.com`, que sí permite CORS. No hay backend.
@@ -53,6 +55,7 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
 | `data/status/AAAA/MM/AAAA-MM-DD.csv` | Estado de las estaciones por día (hora de Argentina).               |
 | `data/state.json`                  | Último estado conocido, para detectar cambios.                        |
 | `data/derived/profiles.json`       | Día típico por estación (lo genera `mibici.profiles`).                |
+| `data/feriados.csv`                | Feriados nacionales: fecha, tipo y nombre (lo genera `mibici.feriados`). |
 
 Columnas de los archivos diarios: `observed_at` (UTC), `station_id`, `bikes`, `docks`, `bikes_disabled`,
 `docks_disabled`, `renting`, `returning`.
@@ -68,6 +71,7 @@ Requiere Python 3.12+ y [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run python -m mibici.collect    # toma una observación y la guarda en data/
 uv run python -m mibici.profiles   # recalcula data/derived/profiles.json
+uv run python -m mibici.feriados   # actualiza data/feriados.csv (año actual y siguiente)
 uv run pytest                      # tests
 uv run ruff check . && uv run ruff format --check .
 ```

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from mibici.history import Observation
 from mibici.profiles import BUCKETS, bucket, build_profiles, day_type
@@ -13,6 +13,24 @@ def test_tipo_de_dia_en_hora_argentina():
     assert day_type(datetime(2026, 12, 12, 2, tzinfo=UTC)) == "habil"
     assert day_type(datetime(2026, 12, 12, 15, tzinfo=UTC)) == "sabado"
     assert day_type(datetime(2026, 12, 13, 15, tzinfo=UTC)) == "domingo"
+
+
+def test_feriado_cuenta_como_domingo():
+    navidad = {date(2026, 12, 25)}
+    # Viernes 25/12/2026 a las 15:00 ART.
+    assert day_type(datetime(2026, 12, 25, 18, tzinfo=UTC), navidad) == "domingo"
+    assert day_type(datetime(2026, 12, 25, 18, tzinfo=UTC)) == "habil"
+    # 02:00 UTC del 26/12 todavía es 25/12 en Argentina: sigue siendo feriado.
+    assert day_type(datetime(2026, 12, 26, 2, tzinfo=UTC), navidad) == "domingo"
+
+
+def test_los_feriados_se_suman_al_perfil_del_domingo():
+    profiles = build_profiles(
+        [obs("2026-12-25T18:00:00Z", 1, 3), obs("2026-12-27T18:00:00Z", 1, 5)],
+        holidays={date(2026, 12, 25)},
+    )
+    assert profiles["days"] == {"habil": 0, "sabado": 0, "domingo": 2}
+    assert profiles["stations"]["1"]["domingo"]["bikes"][30] == 4.0
 
 
 def test_franja_de_30_minutos_en_hora_argentina():

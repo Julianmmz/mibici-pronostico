@@ -29,7 +29,19 @@ export function argentinaTime(date: Date): { weekday: number; minutes: number } 
   return { weekday: local.getUTCDay(), minutes: local.getUTCHours() * 60 + local.getUTCMinutes() }
 }
 
-export function dayTypeOf(date: Date): DayType {
+/** Fecha (AAAA-MM-DD) en hora argentina. */
+export function argentinaDate(date: Date): string {
+  return new Date(date.getTime() + ARGENTINA_OFFSET_MINUTES * 60_000).toISOString().slice(0, 10)
+}
+
+/** Nombre del feriado de ese día, si lo es. */
+export function holidayOf(date: Date, holidays: ReadonlyMap<string, string>): string | undefined {
+  return holidays.get(argentinaDate(date))
+}
+
+/** Tipo de día en hora argentina. Un feriado se comporta como un domingo. */
+export function dayTypeOf(date: Date, holidays: ReadonlyMap<string, string> = new Map()): DayType {
+  if (holidayOf(date, holidays)) return 'domingo'
   const { weekday } = argentinaTime(date)
   if (weekday === 6) return 'sabado'
   if (weekday === 0) return 'domingo'

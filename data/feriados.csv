@@ -1,0 +1,37 @@
+fecha,tipo,nombre
+2026-01-01,inamovible,Año nuevo
+2026-02-16,inamovible,Carnaval
+2026-02-17,inamovible,Carnaval
+2026-03-23,puente,Puente turístico no laborable
+2026-03-24,inamovible,Día Nacional de la Memoria por la Verdad y la Justicia
+2026-04-02,inamovible,Día del Veterano y de los Caídos en la Guerra de Malvinas
+2026-04-03,inamovible,Viernes Santo
+2026-05-01,inamovible,Día del Trabajador
+2026-05-25,inamovible,Día de la Revolución de Mayo
+2026-06-15,trasladable,Paso a la Inmortalidad del General Martín Güemes (17/6)
+2026-06-20,inamovible,Paso a la Inmortalidad del General Manuel Belgrano
+2026-07-09,inamovible,Día de la Independencia
+2026-07-10,puente,Puente turístico no laborable
+2026-08-17,trasladable,Paso a la Inmortalidad del Gral. José de San Martín
+2026-10-12,trasladable,Día del Respeto a la Diversidad Cultural
+2026-11-09,inamovible,Visita del papa León XIV
+2026-11-23,trasladable,Día de la Soberanía Nacional (20/11)
+2026-12-07,puente,Puente turístico no laborable
+2026-12-08,inamovible,Día de la Inmaculada Concepción de María
+2026-12-25,inamovible,Navidad
+2027-01-01,inamovible,Año nuevo
+2027-02-08,inamovible,Carnaval
+2027-02-09,inamovible,Carnaval
+2027-03-24,inamovible,Día Nacional de la Memoria por la Verdad y la Justicia
+2027-03-26,inamovible,Viernes Santo
+2027-04-02,inamovible,Día del Veterano y de los Caídos en la Guerra de Malvinas
+2027-05-01,inamovible,Día del Trabajador
+2027-05-25,inamovible,Día de la Revolución de Mayo
+2027-06-17,trasladable,Paso a la Inmortalidad del General Martín Güemes
+2027-06-20,inamovible,Paso a la Inmortalidad del General Manuel Belgrano
+2027-07-09,inamovible,Día de la Independencia
+2027-08-17,trasladable,Paso a la Inmortalidad del Gral. José de San Martín
+2027-10-12,trasladable,Día del Respeto a la Diversidad Cultural
+2027-11-20,trasladable,Día de la Soberanía Nacional
+2027-12-08,inamovible,Día de la Inmaculada Concepción de María
+2027-12-25,inamovible,Navidad

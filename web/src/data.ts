@@ -135,6 +135,22 @@ export async function loadLive(): Promise<LiveState> {
   return parseState(await (await get('state.json')).json())
 }
 
+/** Fecha ISO (AAAA-MM-DD, hora argentina) -> nombre del feriado. */
+export type Holidays = Map<string, string>
+
+export function parseHolidays(csv: string): Holidays {
+  return new Map(parseCsv(csv).map((row) => [row.fecha, row.nombre]))
+}
+
+/** Sin la lista de feriados la web sigue andando: solo pierde ese ajuste. */
+export async function loadHolidays(): Promise<Holidays> {
+  try {
+    return parseHolidays(await (await get('feriados.csv')).text())
+  } catch {
+    return new Map()
+  }
+}
+
 export async function loadProfiles(): Promise<Profiles | null> {
   try {
     return (await (await get('derived/profiles.json')).json()) as Profiles

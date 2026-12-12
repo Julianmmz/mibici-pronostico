@@ -13,12 +13,22 @@ import {
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { renderDayChart } from './chart'
 import { currentTheme, initTheme, type Theme } from './theme'
-import { loadLive, loadProfiles, loadStations, type LiveState, type Profiles, type Station } from './data'
+import {
+  loadHolidays,
+  loadLive,
+  loadProfiles,
+  loadStations,
+  type Holidays,
+  type LiveState,
+  type Profiles,
+  type Station,
+} from './data'
 import {
   available,
   bucketOf,
   dayTypeOf,
   formatDistance,
+  holidayOf,
   level,
   minutesAgo,
   nearestUseful,
@@ -49,13 +59,19 @@ const LEVEL_COLOR: Record<Level, string> = {
 }
 
 const DAY_LABEL = { habil: 'día hábil', sabado: 'sábado', domingo: 'domingo' } as const
-const DAY_PLURAL = { habil: 'días hábiles', sabado: 'sábados', domingo: 'domingos' } as const
+/** Para la nota "Basado en N …": el perfil del domingo también suma los feriados. */
+const DATA_DAYS = {
+  habil: ['día hábil', 'días hábiles'],
+  sabado: ['sábado', 'sábados'],
+  domingo: ['domingo o feriado', 'domingos o feriados'],
+} as const
 
 interface AppState {
   mode: Mode
   stations: Station[]
   live: LiveState | null
   profiles: Profiles | null
+  holidays: Holidays
   selected: number | null
   userLocation: { lat: number; lon: number } | null
 }
@@ -65,6 +81,7 @@ const state: AppState = {
   stations: [],
   live: null,
   profiles: null,
+  holidays: new Map(),
   selected: Number(new URLSearchParams(location.search).get('estacion')) || null,
   userLocation: null,
 }
@@ -261,10 +278,14 @@ function renderPanel() {
 
   const typical = panelBody.querySelector<HTMLElement>('#typical')!
   const profiles = state.profiles
-  const kind = dayTypeOf(now)
+  const kind = dayTypeOf(now, state.holidays)
+  const holiday = holidayOf(now, state.holidays)
+  const holidayNote = holiday
+    ? `<p class="muted">Hoy es feriado (${holiday}): lo comparamos con un domingo.</p>`
+    : ''
   const profile = profiles?.stations[String(station.id)]?.[kind]
   if (!profiles || !profile) {
-    typical.innerHTML = `<h3>Un ${DAY_LABEL[kind]} típico</h3>
+    typical.innerHTML = `<h3>Un ${DAY_LABEL[kind]} típico</h3>${holidayNote}
       <p class="muted">Todavía no hay suficientes datos de esta estación para un ${DAY_LABEL[kind]}.
       El recolector guarda el estado cada 5 minutos: en unos días va a aparecer acá.</p>`
     return
@@ -272,14 +293,14 @@ function renderPanel() {
 
   const days = profiles.days[kind]
   const windows = riskyWindows(profile, state.mode, profiles.bucketMinutes)
-  typical.innerHTML = `<h3>Un ${DAY_LABEL[kind]} típico</h3>
+  typical.innerHTML = `<h3>Un ${DAY_LABEL[kind]} típico</h3>${holidayNote}
     <p>${
       windows.length
         ? `Suele quedarse ${state.mode === 'retirar' ? 'sin bicis' : 'sin lugar'} entre las <strong>${windows.join('</strong> y las <strong>')}</strong>.`
         : `No suele quedarse ${state.mode === 'retirar' ? 'sin bicis' : 'sin lugar'}.`
     }</p>
     <div id="chart"></div>
-    <p class="note">Basado en ${days} ${days === 1 ? DAY_LABEL[kind] : DAY_PLURAL[kind]} de datos${
+    <p class="note">Basado en ${days} ${DATA_DAYS[kind][days === 1 ? 0 : 1]} de datos${
       days < 4 ? '. Todavía son pocos: el patrón se va a ir afinando con el tiempo' : ''
     }.</p>`
   renderDayChart(typical.querySelector<HTMLElement>('#chart')!, {
@@ -391,10 +412,16 @@ async function start() {
   renderLegend()
   setMode(state.mode)
 
-  const [stations, live, profiles] = await Promise.all([loadStations(), loadLive(), loadProfiles()])
+  const [stations, live, profiles, holidays] = await Promise.all([
+    loadStations(),
+    loadLive(),
+    loadProfiles(),
+    loadHolidays(),
+  ])
   state.stations = stations
   state.live = live
   state.profiles = profiles
+  state.holidays = holidays
   renderSummary()
 
   // Los eventos por capa quedan registrados en el mapa, así que sobreviven a los cambios de estilo.

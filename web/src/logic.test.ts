@@ -3,6 +3,7 @@ import { parseCsv, parseState, parseStations } from './data'
 import {
   bucketOf,
   dayTypeOf,
+  holidayOf,
   distanceMeters,
   formatDistance,
   level,
@@ -40,6 +41,15 @@ describe('hora de Argentina', () => {
     expect(dayTypeOf(new Date('2026-12-12T02:00:00Z'))).toBe('habil')
     expect(dayTypeOf(new Date('2026-12-12T15:00:00Z'))).toBe('sabado')
     expect(dayTypeOf(new Date('2026-12-13T15:00:00Z'))).toBe('domingo')
+  })
+
+  it('trata un feriado como domingo, según la fecha argentina', () => {
+    const holidays = new Map([['2026-12-25', 'Navidad']])
+    expect(dayTypeOf(new Date('2026-12-25T18:00:00Z'), holidays)).toBe('domingo')
+    expect(dayTypeOf(new Date('2026-12-25T18:00:00Z'))).toBe('habil')
+    // 02:00 UTC del 26 todavía es 25 en Argentina.
+    expect(holidayOf(new Date('2026-12-26T02:00:00Z'), holidays)).toBe('Navidad')
+    expect(holidayOf(new Date('2026-12-26T04:00:00Z'), holidays)).toBeUndefined()
     // 11:45 UTC = 08:45 ART -> franja 17 de 30 minutos.
     expect(bucketOf(new Date('2026-12-14T11:45:00Z'), 30)).toBe(17)
   })

@@ -46,8 +46,13 @@ operador, Bike to Bike).
   Como el cron de GitHub es poco puntual, cron-job.org lo dispara cada 5 min por la API
   (`workflow_dispatch`, token fine-grained solo con Actions: write); pasos en `docs/disparo-externo.md`. El
   cron de GitHub queda de respaldo. Cambiar `collect.yml` reinicia el registro del cron en GitHub.
-- `src/mibici/profiles.py`: "día típico" por estación y tipo de día (habil/sabado/domingo, sin feriados
-  todavía) en franjas de 30 min: bicis y anclajes promedio, y proporción del tiempo vacía (con alquiler
+- `src/mibici/feriados.py`: baja los feriados nacionales de ArgentinaDatos (dataset abierto en GitHub,
+  `raw.githubusercontent.com`) a `data/feriados.csv` (fecha, tipo inamovible/trasladable/puente, nombre).
+  `.github/workflows/feriados.yml` lo actualiza los lunes. Decisión: todo día no laborable, puentes
+  incluidos, cuenta como domingo; revisar con datos si los puentes se parecen más a un día hábil. Los
+  feriados municipales de Rosario (7/10) no están.
+- `src/mibici/profiles.py`: "día típico" por estación y tipo de día (habil/sabado/domingo, feriado =
+  domingo) en franjas de 30 min: bicis y anclajes promedio, y proporción del tiempo vacía (con alquiler
   habilitado) o llena. Salida: `data/derived/profiles.json`. `.github/workflows/profiles.yml` lo corre cada
   hora (mismo grupo de concurrencia que la recolección).
 - `.github/workflows/ci.yml`: job `python` (ruff + pytest) y job `web` (prettier, vitest, build), ignorando
@@ -81,7 +86,7 @@ operador, Bike to Bike).
    en "¿va a haber al menos 1 bici / 1 anclaje?". Validación temporal (nunca mezclar futuro en el
    entrenamiento).
 4. Web: ya tiene estado actual y día típico. Falta sumar el pronóstico (precalculado en un workflow y
-   publicado como JSON en `data/derived/`) y feriados en los perfiles.
+   publicado como JSON en `data/derived/`).
 5. Alertas (bot de Telegram o notificaciones web).
 
 ## Comandos
@@ -90,6 +95,7 @@ operador, Bike to Bike).
 uv sync
 uv run python -m mibici.collect   # una observación a data/
 uv run python -m mibici.profiles  # día típico a data/derived/
+uv run python -m mibici.feriados  # feriados a data/feriados.csv
 uv run pytest
 uv run ruff format . && uv run ruff check .
 cd web && npm install && npm run dev   # mapa en desarrollo con los datos locales
