@@ -102,15 +102,20 @@ def load_observations(data_dir: Path) -> Iterator[Observation]:
         yield from expand_day(path)
 
 
-def main() -> None:
-    data_dir = (
-        Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / "data"
-    )
+def write_profiles(data_dir: Path) -> dict:
     profiles = build_profiles(load_observations(data_dir), load_holidays(data_dir))
     out = data_dir / "derived" / "profiles.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(profiles, separators=(",", ":"), ensure_ascii=False) + "\n")
-    print(f"{len(profiles['stations'])} estaciones · días {profiles['days']} · {out}")
+    return profiles
+
+
+def main() -> None:
+    data_dir = (
+        Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / "data"
+    )
+    profiles = write_profiles(data_dir)
+    print(f"{len(profiles['stations'])} estaciones · días {profiles['days']}")
 
 
 if __name__ == "__main__":

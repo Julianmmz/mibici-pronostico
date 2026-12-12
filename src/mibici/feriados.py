@@ -84,6 +84,19 @@ def load_holidays(data_dir: Path) -> dict[date, str]:
     }
 
 
+def update_holidays(data_dir: Path, years: list[int] | None = None) -> bool:
+    """Baja los años pedidos (por defecto, el actual y el siguiente). True si el archivo cambió."""
+    this_year = datetime.now(ARGENTINA).year
+    fresh = {}
+    for year in years or [this_year, this_year + 1]:
+        try:
+            fresh[year] = fetch_year(year)
+        except Exception as error:  # un año todavía no publicado no frena al resto
+            print(f"{year}: no se pudo bajar ({error})", file=sys.stderr)
+    path = data_dir / "feriados.csv"
+    return write_csv(path, merge(read_csv(path), fresh))
+
+
 def main() -> None:
     args = sys.argv[1:]
     data_dir = Path(__file__).resolve().parents[2] / "data"
@@ -91,19 +104,8 @@ def main() -> None:
         i = args.index("--datos")
         data_dir = Path(args[i + 1])
         del args[i : i + 2]
-    this_year = datetime.now(ARGENTINA).year
-    years = [int(a) for a in args] or [this_year, this_year + 1]
-
-    fresh = {}
-    for year in years:
-        try:
-            fresh[year] = fetch_year(year)
-        except Exception as error:  # un año todavía no publicado no frena al resto
-            print(f"{year}: no se pudo bajar ({error})", file=sys.stderr)
-    path = data_dir / "feriados.csv"
-    changed = write_csv(path, merge(read_csv(path), fresh))
-    counts = ", ".join(f"{y}: {len(r)}" for y, r in fresh.items()) or "ninguno"
-    print(f"Feriados bajados ({counts}) · {'actualizado' if changed else 'sin cambios'} · {path}")
+    changed = update_holidays(data_dir, [int(a) for a in args] or None)
+    print("Feriados actualizados" if changed else "Feriados sin cambios")
 
 
 if __name__ == "__main__":

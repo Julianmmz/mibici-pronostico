@@ -1,0 +1,72 @@
+"""Mantiene al día los archivos derivados, desde la misma corrida de la recolección.
+
+El cron de GitHub Actions casi nunca dispara en este repo, y la recolección sí corre puntual cada
+5 minutos (la dispara cron-job.org). Por eso, en vez de workflows programados aparte, la recolección
+llama a este módulo después de cada observación y acá se decide qué recalcular:
+
+- perfiles del día típico y evaluación del pronóstico: si tienen más de 55 minutos;
+- feriados: una vez por día, en la primera actualización después de las 6 de la mañana argentina.
+
+Uso: python -m mibici.derive [--forzar] [--datos carpeta]
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from .evaluate import write_evaluation
+from .feriados import update_holidays
+from .profiles import write_profiles
+from .store import ARGENTINA
+
+MAX_AGE = timedelta(minutes=55)
+HOLIDAYS_HOUR = 6  # hora argentina
+
+
+def generated_at(path: Path) -> datetime | None:
+    """Momento en que se generó un archivo derivado (su campo `generatedAt`), si se puede leer."""
+    try:
+        stamp = json.loads(path.read_text())["generatedAt"]
+        return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def is_stale(path: Path, now: datetime, max_age: timedelta = MAX_AGE) -> bool:
+    generated = generated_at(path)
+    return generated is None or now - generated > max_age
+
+
+def run(data_dir: Path, now: datetime, force: bool = False) -> list[str]:
+    """Recalcula lo que haga falta. Devuelve qué se actualizó."""
+    if not force and not is_stale(data_dir / "derived" / "profiles.json", now):
+        return []
+    done = []
+    # Los perfiles se recalculan una vez por hora, así que esto pasa una vez por día.
+    if force or now.astimezone(ARGENTINA).hour == HOLIDAYS_HOUR:
+        try:
+            if update_holidays(data_dir):
+                done.append("feriados")
+        except Exception as error:  # sin la fuente de feriados, se sigue con la lista que hay
+            print(f"No se pudieron actualizar los feriados: {error}", file=sys.stderr)
+    write_profiles(data_dir)
+    done.append("perfiles")
+    if write_evaluation(data_dir) is not None:
+        done.append("evaluación")
+    return done
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    data_dir = Path(__file__).resolve().parents[2] / "data"
+    if "--datos" in args:
+        data_dir = Path(args[args.index("--datos") + 1])
+    done = run(data_dir, datetime.now(UTC), force="--forzar" in args)
+    print(f"Actualizado: {', '.join(done)}" if done else "Los derivados están al día")
+
+
+if __name__ == "__main__":
+    main()

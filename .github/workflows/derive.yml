@@ -1,9 +1,8 @@
-name: Perfiles
+name: Recalcular derivados
 
-# Recalcula el "día típico" de cada estación a partir de todo el historial.
+# Normalmente los derivados (perfiles, evaluación y feriados) se actualizan solos desde la
+# recolección. Este workflow es para forzarlo a mano, por ejemplo después de cambiar el código.
 on:
-  schedule:
-    - cron: '7 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,8 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  profiles:
-    if: ${{ !github.event.repository.private }}
+  derive:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -23,14 +21,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - run: PYTHONPATH=src python -m mibici.profiles
+      - run: PYTHONPATH=src python -m mibici.derive --forzar
       - name: Commitear
         run: |
-          git add data/derived
+          git add data/derived data/feriados.csv
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -q -m "perfiles: $(date -u +%FT%H:%MZ)"
+          git commit -q -m "derivados: $(date -u +%FT%H:%MZ)"
           for i in 1 2 3; do
             git push && exit 0
             git pull --rebase -q

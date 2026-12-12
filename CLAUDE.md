@@ -32,7 +32,7 @@ operador, Bike to Bike).
   desde la compu de Julián. El repo MaxHalford/bike-sharing-history tiene snapshots de Rosario.
 - Clima para el modelo: Open-Meteo (sin clave), `api.open-meteo.com` y `archive-api.open-meteo.com`.
 
-## Arquitectura actual (v0.2: recolección + mapa)
+## Arquitectura actual (v0.3: recolección, mapa y evaluación de referencia)
 
 - Python 3.12+, `uv`, `ruff`, `pytest`. El recolector usa **solo la biblioteca estándar** para que el
   workflow sea rápido (no instala nada).
@@ -48,13 +48,24 @@ operador, Bike to Bike).
   cron de GitHub queda de respaldo. Cambiar `collect.yml` reinicia el registro del cron en GitHub.
 - `src/mibici/feriados.py`: baja los feriados nacionales de ArgentinaDatos (dataset abierto en GitHub,
   `raw.githubusercontent.com`) a `data/feriados.csv` (fecha, tipo inamovible/trasladable/puente, nombre).
-  `.github/workflows/feriados.yml` lo actualiza los lunes. Decisión: todo día no laborable, puentes
+  Se actualiza una vez por día desde `mibici.derive`. Decisión: todo día no laborable, puentes
   incluidos, cuenta como domingo; revisar con datos si los puentes se parecen más a un día hábil. Los
   feriados municipales de Rosario (7/10) no están.
 - `src/mibici/profiles.py`: "día típico" por estación y tipo de día (habil/sabado/domingo, feriado =
   domingo) en franjas de 30 min: bicis y anclajes promedio, y proporción del tiempo vacía (con alquiler
-  habilitado) o llena. Salida: `data/derived/profiles.json`. `.github/workflows/profiles.yml` lo corre cada
-  hora (mismo grupo de concurrencia que la recolección).
+  habilitado) o llena. Salida: `data/derived/profiles.json`.
+- `src/mibici/forecast.py`: `Snapshots` (fotos de todas las estaciones; `at()` solo responde si hay una
+  foto exacta o una anterior reciente, de 10 min o menos, y una posterior, así que no inventa estados en
+  huecos ni al final), interfaz `Forecaster` (fit/predict) y métodos de referencia: persistencia, día
+  típico, tendencia típica. El modelo futuro tiene que cumplir la misma interfaz.
+- `src/mibici/evaluate.py`: validación temporal (prueba = últimos 7 días completos cortando a medianoche
+  ART; con poco historial, último 25 %), horizontes 15/30/60, MAE, RMSE, acierto "≥1" y vacías anticipadas
+  (recall/precision de "ninguna", pronóstico < 0,5). Solo estaciones activas en los dos momentos. Salida
+  `data/derived/evaluation.json`. Con 30 días tarda ~4 s.
+- `src/mibici/derive.py`: **el cron de GitHub no dispara en este repo** (cero corridas `schedule`), así que
+  la recolección llama a `mibici.derive` después de cada observación: perfiles + evaluación si tienen más
+  de 55 min, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
+  `.github/workflows/derive.yml` (manual) fuerza todo con `--forzar`.
 - `.github/workflows/ci.yml`: job `python` (ruff + pytest) y job `web` (prettier, vitest, build), ignorando
   commits de datos.
 
@@ -81,7 +92,7 @@ operador, Bike to Bike).
 1. (Hecho: el repo es público.) Dejar correr la recolección 2–4 semanas.
 2. Análisis exploratorio (notebook o script): curvas por estación, hora y día; estaciones que se vacían o
    llenan; frecuencia real de las observaciones (los cron de Actions se atrasan).
-3. Modelo: primero líneas base (persistencia, promedio histórico por estación/hora/día), después un modelo
+3. Modelo: las líneas base y la evaluación ya están (`forecast.py`, `evaluate.py`). Falta un modelo
    de gradient boosting con hora, día, feriados, clima y estado reciente. Métrica: error en bicis y acierto
    en "¿va a haber al menos 1 bici / 1 anclaje?". Validación temporal (nunca mezclar futuro en el
    entrenamiento).
@@ -96,6 +107,8 @@ uv sync
 uv run python -m mibici.collect   # una observación a data/
 uv run python -m mibici.profiles  # día típico a data/derived/
 uv run python -m mibici.feriados  # feriados a data/feriados.csv
+uv run python -m mibici.evaluate  # evaluación de los métodos de pronóstico
+uv run python -m mibici.derive    # lo que corre la recolección (--forzar para recalcular todo)
 uv run pytest
 uv run ruff format . && uv run ruff check .
 cd web && npm install && npm run dev   # mapa en desarrollo con los datos locales

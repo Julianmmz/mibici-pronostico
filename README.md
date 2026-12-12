@@ -14,8 +14,8 @@ estar en los próximos minutos y horas, para no llegar a una estación vacía o 
 ## Cómo funciona
 
 ```
-Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*.csv ──> perfiles (Actions, cada hora)
-                                                            data/state.json          data/derived/profiles.json
+Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*.csv ──> perfiles y evaluación (cada hora)
+                                                            data/state.json          data/derived/*.json
                                                                    │                          │
                                      mapa web (GitHub Pages) <─────┴── raw.githubusercontent ─┘
 ```
@@ -30,7 +30,9 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
 - **Día típico:** cada hora se recalcula, por estación y tipo de día (hábil, sábado, domingo), el promedio de
   bicis y anclajes en franjas de 30 minutos y qué tan seguido queda vacía o llena. Los feriados nacionales
   (incluidos trasladables y puentes) cuentan como domingo; la lista sale de
-  [ArgentinaDatos](https://github.com/enzonotario/esjs-argentina-datos-api) y se actualiza cada semana.
+  [ArgentinaDatos](https://github.com/enzonotario/esjs-argentina-datos-api) y se actualiza cada día.
+  Perfiles, evaluación y feriados se recalculan en la misma corrida de la recolección (`mibici.derive`),
+  porque el cron de GitHub Actions no es confiable.
 - **Mapa:** una web estática (Vite + TypeScript + [MapLibre](https://maplibre.org), mapa base de
   [OpenFreeMap](https://openfreemap.org)) que lee los archivos del repo directo desde
   `raw.githubusercontent.com`, que sí permite CORS. No hay backend.
@@ -47,6 +49,24 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
 - Los estados no dependen solo del color: cada estación lleva su número y cada estado su etiqueta.
 - **Modo oscuro:** sigue la configuración del sistema y se puede forzar con el botón 🌙/☀️ (queda guardado).
 
+## Pronóstico
+
+El objetivo es predecir cuántas bicis y anclajes libres va a tener cada estación dentro de 15, 30 y 60
+minutos. Antes de cualquier modelo hay métodos de referencia contra los que medirlo:
+
+| Método               | Qué dice                                                                    |
+| -------------------- | --------------------------------------------------------------------------- |
+| **Persistencia**     | Dentro de un rato va a estar igual que ahora.                               |
+| **Día típico**       | Va a haber lo que suele haber a esa hora ese tipo de día (feriado = domingo). |
+| **Tendencia típica** | Lo de ahora más lo que suele cambiar entre esta hora y esa.                 |
+
+La evaluación (`mibici.evaluate`) es **temporal**: cada método aprende solo con el pasado y se mide sobre
+los últimos 7 días, que nunca vio. Por cada horizonte informa, para bicis y para anclajes, el error medio
+(MAE y RMSE), el acierto en "¿va a haber al menos una?" y qué proporción de las veces que la estación quedó
+vacía el pronóstico lo anticipó. Los momentos con huecos en los datos o con la estación fuera de servicio
+no se evalúan. El resultado se publica en `data/derived/evaluation.json` y se recalcula cada hora; el
+modelo que venga después va a tener que ganarles a estos tres.
+
 ## Datos
 
 | Archivo                            | Contenido                                                             |
@@ -55,6 +75,7 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
 | `data/status/AAAA/MM/AAAA-MM-DD.csv` | Estado de las estaciones por día (hora de Argentina).               |
 | `data/state.json`                  | Último estado conocido, para detectar cambios.                        |
 | `data/derived/profiles.json`       | Día típico por estación (lo genera `mibici.profiles`).                |
+| `data/derived/evaluation.json`     | Evaluación de los métodos de pronóstico (lo genera `mibici.evaluate`). |
 | `data/feriados.csv`                | Feriados nacionales: fecha, tipo y nombre (lo genera `mibici.feriados`). |
 
 Columnas de los archivos diarios: `observed_at` (UTC), `station_id`, `bikes`, `docks`, `bikes_disabled`,
@@ -72,6 +93,7 @@ uv sync
 uv run python -m mibici.collect    # toma una observación y la guarda en data/
 uv run python -m mibici.profiles   # recalcula data/derived/profiles.json
 uv run python -m mibici.feriados   # actualiza data/feriados.csv (año actual y siguiente)
+uv run python -m mibici.evaluate   # evalúa los métodos de pronóstico e imprime la tabla
 uv run pytest                      # tests
 uv run ruff check . && uv run ruff format --check .
 ```
@@ -90,7 +112,8 @@ npm run build
 
 - [x] Recolector del feed GBFS con historial compacto.
 - [ ] Análisis exploratorio: patrones por estación, hora y día; estaciones que se vacían o se llenan.
-- [ ] Modelo de pronóstico (bicis y anclajes a 15, 30 y 60 minutos) evaluado contra líneas base simples.
+- [x] Evaluación temporal del pronóstico con métodos de referencia (persistencia, día típico, tendencia).
+- [ ] Modelo de pronóstico (bicis y anclajes a 15, 30 y 60 minutos) que les gane a esas referencias.
 - [x] Mapa web con el estado actual y el "día típico" de cada estación.
 - [x] Modo oscuro.
 - [ ] Pronóstico en el mapa.
