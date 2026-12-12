@@ -20,6 +20,11 @@ def data_dir(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture(autouse=True)
+def no_weather(monkeypatch):
+    monkeypatch.setattr(derive, "update_weather", lambda d, now: [])
+
+
 @pytest.fixture
 def holiday_calls(monkeypatch):
     calls = []
@@ -44,7 +49,7 @@ def test_viejo_si_no_existe_no_se_lee_o_paso_el_tiempo(tmp_path):
 
 
 def test_recalcula_perfiles_y_evaluacion_cuando_estan_viejos(data_dir, holiday_calls):
-    assert derive.run(data_dir, NOW) == ["perfiles", "evaluación"]
+    assert derive.run(data_dir, NOW) == ["clima", "perfiles", "evaluación"]
     assert (data_dir / "derived" / "profiles.json").exists()
     assert (data_dir / "derived" / "evaluation.json").exists()
     assert holiday_calls == []  # a las 19 no se bajan feriados
@@ -63,12 +68,13 @@ def test_feriados_una_vez_por_dia_a_las_6(data_dir, holiday_calls):
 
 def test_forzar_recalcula_todo(data_dir, holiday_calls):
     write_generated(data_dir / "derived" / "profiles.json", NOW)
-    assert derive.run(data_dir, NOW, force=True) == ["feriados", "perfiles", "evaluación"]
+    assert derive.run(data_dir, NOW, force=True) == ["feriados", "clima", "perfiles", "evaluación"]
 
 
 def test_si_fallan_los_feriados_sigue_con_el_resto(data_dir, monkeypatch):
-    def broken(_):
+    def broken(*_):
         raise OSError("sin red")
 
     monkeypatch.setattr(derive, "update_holidays", broken)
+    monkeypatch.setattr(derive, "update_weather", broken)
     assert derive.run(data_dir, NOW, force=True) == ["perfiles", "evaluación"]

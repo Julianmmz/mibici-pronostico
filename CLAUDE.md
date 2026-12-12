@@ -62,9 +62,16 @@ operador, Bike to Bike).
   ART; con poco historial, último 25 %), horizontes 15/30/60, MAE, RMSE, acierto "≥1" y vacías anticipadas
   (recall/precision de "ninguna", pronóstico < 0,5). Solo estaciones activas en los dos momentos. Salida
   `data/derived/evaluation.json`. Con 30 días tarda ~4 s.
+- `src/mibici/clima.py`: clima por hora de Open-Meteo (temperatura, sensación térmica, precipitación,
+  weather_code WMO, viento, humedad) en un punto del microcentro. Historial en `data/clima/AAAA-MM.csv`
+  (UTC; cada hora se traen los últimos 3 días de la API de pronóstico y se pisan, porque se corrigen) y
+  pronóstico de las próximas horas en `data/derived/clima_pronostico.json`. `--desde/--hasta` completa
+  fechas viejas con la API de archivo (tiene días de demora). **Desde este entorno de Claude Open-Meteo
+  responde "límite diario superado"** (IP compartida): probar en Actions. Atribución CC BY 4.0 en el README.
+  Para el modelo: a 15–60 min el clima actual ya se conoce, usar el historial en el momento del pronóstico.
 - `src/mibici/derive.py`: **el cron de GitHub no dispara en este repo** (cero corridas `schedule`), así que
-  la recolección llama a `mibici.derive` después de cada observación: perfiles + evaluación si tienen más
-  de 55 min, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
+  la recolección llama a `mibici.derive` después de cada observación: clima + perfiles + evaluación si
+  tienen más de 55 min, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
   `.github/workflows/derive.yml` (manual) fuerza todo con `--forzar`.
 - `.github/workflows/ci.yml`: job `python` (ruff + pytest) y job `web` (prettier, vitest, build), ignorando
   commits de datos.
@@ -108,6 +115,7 @@ uv run python -m mibici.collect   # una observación a data/
 uv run python -m mibici.profiles  # día típico a data/derived/
 uv run python -m mibici.feriados  # feriados a data/feriados.csv
 uv run python -m mibici.evaluate  # evaluación de los métodos de pronóstico
+uv run python -m mibici.clima     # clima reciente y pronóstico de Open-Meteo
 uv run python -m mibici.derive    # lo que corre la recolección (--forzar para recalcular todo)
 uv run pytest
 uv run ruff format . && uv run ruff check .

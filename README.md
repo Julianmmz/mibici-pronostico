@@ -31,8 +31,11 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
   bicis y anclajes en franjas de 30 minutos y qué tan seguido queda vacía o llena. Los feriados nacionales
   (incluidos trasladables y puentes) cuentan como domingo; la lista sale de
   [ArgentinaDatos](https://github.com/enzonotario/esjs-argentina-datos-api) y se actualiza cada día.
-  Perfiles, evaluación y feriados se recalculan en la misma corrida de la recolección (`mibici.derive`),
-  porque el cron de GitHub Actions no es confiable.
+  Perfiles, evaluación, clima y feriados se recalculan en la misma corrida de la recolección
+  (`mibici.derive`), porque el cron de GitHub Actions no es confiable.
+- **Clima:** temperatura, sensación térmica, lluvia, viento y humedad de Rosario por hora, de
+  [Open-Meteo](https://open-meteo.com) (sin clave). Se guarda el historial y el pronóstico de las
+  próximas horas, para que el modelo pueda usar la lluvia y el calor.
 - **Mapa:** una web estática (Vite + TypeScript + [MapLibre](https://maplibre.org), mapa base de
   [OpenFreeMap](https://openfreemap.org)) que lee los archivos del repo directo desde
   `raw.githubusercontent.com`, que sí permite CORS. No hay backend.
@@ -77,6 +80,8 @@ modelo que venga después va a tener que ganarles a estos tres.
 | `data/derived/profiles.json`       | Día típico por estación (lo genera `mibici.profiles`).                |
 | `data/derived/evaluation.json`     | Evaluación de los métodos de pronóstico (lo genera `mibici.evaluate`). |
 | `data/feriados.csv`                | Feriados nacionales: fecha, tipo y nombre (lo genera `mibici.feriados`). |
+| `data/clima/AAAA-MM.csv`           | Clima de Rosario por hora (UTC), de Open-Meteo (lo genera `mibici.clima`). |
+| `data/derived/clima_pronostico.json` | Pronóstico del clima para las próximas horas.                       |
 
 Columnas de los archivos diarios: `observed_at` (UTC), `station_id`, `bikes`, `docks`, `bikes_disabled`,
 `docks_disabled`, `renting`, `returning`.
@@ -94,6 +99,7 @@ uv run python -m mibici.collect    # toma una observación y la guarda en data/
 uv run python -m mibici.profiles   # recalcula data/derived/profiles.json
 uv run python -m mibici.feriados   # actualiza data/feriados.csv (año actual y siguiente)
 uv run python -m mibici.evaluate   # evalúa los métodos de pronóstico e imprime la tabla
+uv run python -m mibici.clima      # clima reciente y pronóstico (--desde/--hasta para completar historial)
 uv run pytest                      # tests
 uv run ruff check . && uv run ruff format --check .
 ```
@@ -122,4 +128,6 @@ npm run build
 ## Aviso
 
 Proyecto independiente, sin relación con la Municipalidad de Rosario ni con el operador del sistema. Usa
-únicamente el feed de datos abiertos que el sistema publica.
+únicamente el feed de datos abiertos que el sistema publica. Datos del clima por
+[Open-Meteo.com](https://open-meteo.com) (CC BY 4.0); feriados de
+[ArgentinaDatos](https://github.com/enzonotario/esjs-argentina-datos-api).

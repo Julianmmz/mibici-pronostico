@@ -4,7 +4,7 @@ El cron de GitHub Actions casi nunca dispara en este repo, y la recolección sí
 5 minutos (la dispara cron-job.org). Por eso, en vez de workflows programados aparte, la recolección
 llama a este módulo después de cada observación y acá se decide qué recalcular:
 
-- perfiles del día típico y evaluación del pronóstico: si tienen más de 55 minutos;
+- perfiles del día típico, evaluación del pronóstico y clima: si tienen más de 55 minutos;
 - feriados: una vez por día, en la primera actualización después de las 6 de la mañana argentina.
 
 Uso: python -m mibici.derive [--forzar] [--datos carpeta]
@@ -17,6 +17,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from .clima import update_weather
 from .evaluate import write_evaluation
 from .feriados import update_holidays
 from .profiles import write_profiles
@@ -52,6 +53,11 @@ def run(data_dir: Path, now: datetime, force: bool = False) -> list[str]:
                 done.append("feriados")
         except Exception as error:  # sin la fuente de feriados, se sigue con la lista que hay
             print(f"No se pudieron actualizar los feriados: {error}", file=sys.stderr)
+    try:
+        update_weather(data_dir, now)
+        done.append("clima")
+    except Exception as error:  # sin Open-Meteo, el clima queda como estaba
+        print(f"No se pudo actualizar el clima: {error}", file=sys.stderr)
     write_profiles(data_dir)
     done.append("perfiles")
     if write_evaluation(data_dir) is not None:
