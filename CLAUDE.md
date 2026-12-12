@@ -91,6 +91,9 @@ operador, Bike to Bike).
   (`:root[data-theme='dark']`), así que cambiar de tema no redibuja nada; el mapa cambia entre los estilos
   OpenFreeMap `positron` y `dark`, y `addLayers()` vuelve a agregar las capas en `style.load`. Valores oscuros
   de la paleta dataviz: superficie #191919, serie #338ced, grilla #303030, rampa validada con el script.
+- Clima: `src/weather.ts` (lógica pura con tests: códigos WMO a texto, hora actual del pronóstico a ≤90 min,
+  primera lluvia en 6 h con ≥0,2 mm o código de lluvia). Lee `data/derived/clima_pronostico.json` y lo
+  muestra en la barra de resumen; si el archivo falta o es viejo, no muestra nada.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 

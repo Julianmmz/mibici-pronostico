@@ -50,6 +50,8 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
 - **Cerca mío:** las 3 estaciones más cercanas que tienen lo que buscás.
 - El estado se refleja en la URL (`?modo=dejar&estacion=12`) para compartir un link directo.
 - Los estados no dependen solo del color: cada estación lleva su número y cada estado su etiqueta.
+- **Clima:** temperatura y estado del tiempo en la barra de arriba, con aviso si se viene lluvia en las
+  próximas 6 horas ("🌧️ Lluvia desde las 22 h").
 - **Modo oscuro:** sigue la configuración del sistema y se puede forzar con el botón 🌙/☀️ (queda guardado).
 
 ## Pronóstico

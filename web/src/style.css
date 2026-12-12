@@ -144,6 +144,13 @@ body {
   color: var(--muted);
 }
 
+.rain {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--series) 16%, var(--surface));
+  font-weight: 600;
+}
+
 .error {
   color: var(--error);
 }

@@ -13,11 +13,13 @@ import {
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { renderDayChart } from './chart'
 import { currentTheme, initTheme, type Theme } from './theme'
+import { currentHour, describeCode, formatHour, isRainy, rainAhead, type WeatherHour } from './weather'
 import {
   loadHolidays,
   loadLive,
   loadProfiles,
   loadStations,
+  loadWeather,
   type Holidays,
   type LiveState,
   type Profiles,
@@ -72,6 +74,7 @@ interface AppState {
   live: LiveState | null
   profiles: Profiles | null
   holidays: Holidays
+  weather: WeatherHour[] | null
   selected: number | null
   userLocation: { lat: number; lon: number } | null
 }
@@ -82,6 +85,7 @@ const state: AppState = {
   live: null,
   profiles: null,
   holidays: new Map(),
+  weather: null,
   selected: Number(new URLSearchParams(location.search).get('estacion')) || null,
   userLocation: null,
 }
@@ -232,11 +236,30 @@ function renderSummary() {
     if (s.returning && s.docks === 0) full++
   }
   const ago = minutesAgo(live.updatedAt, new Date())
-  $('#summary').innerHTML = `
+  $('#summary').innerHTML = `${weatherSummary()}
     <span><strong>${bikes}</strong> bicis disponibles</span>
     <span><strong>${empty}</strong> estaciones sin bicis</span>
     <span><strong>${full}</strong> sin lugar</span>
     <span class="muted">Actualizado hace ${ago} min</span>`
+}
+
+/** "☁️ 27 °C · nublado" y, si viene lluvia, un aviso. Vacío si no hay pronóstico reciente. */
+function weatherSummary(): string {
+  const hours = state.weather
+  const now = new Date()
+  const current = hours && currentHour(hours, now)
+  if (!hours || !current) return ''
+  const { icon, label } = describeCode(current.code)
+  const temp = current.temperature === null ? '' : `${Math.round(current.temperature)} °C`
+  const parts = [
+    `<span class="weather" title="Clima en Rosario (Open-Meteo)">${icon} ${[temp, label]
+      .filter(Boolean)
+      .join(' · ')}</span>`,
+  ]
+  const rain = isRainy(current) ? null : rainAhead(hours, now)
+  if (isRainy(current)) parts.push(`<span class="rain">🌧️ Está lloviendo</span>`)
+  else if (rain) parts.push(`<span class="rain">🌧️ Lluvia desde las ${formatHour(rain.time)}</span>`)
+  return parts.join('')
 }
 
 function renderPanel() {
@@ -379,7 +402,9 @@ function renderLegend() {
 
 async function refreshLive() {
   try {
-    state.live = await loadLive()
+    const [live, weather] = await Promise.all([loadLive(), loadWeather()])
+    state.live = live
+    state.weather = weather ?? state.weather
     refreshMap()
     renderSummary()
     if (state.selected) renderPanel()
@@ -412,12 +437,14 @@ async function start() {
   renderLegend()
   setMode(state.mode)
 
-  const [stations, live, profiles, holidays] = await Promise.all([
+  const [stations, live, profiles, holidays, weather] = await Promise.all([
     loadStations(),
     loadLive(),
     loadProfiles(),
     loadHolidays(),
+    loadWeather(),
   ])
+  state.weather = weather
   state.stations = stations
   state.live = live
   state.profiles = profiles

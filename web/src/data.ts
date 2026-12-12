@@ -2,6 +2,7 @@
  * Carga de datos. La web no lee el feed oficial (no tiene CORS): lee los archivos que el
  * recolector commitea en el repo, servidos por raw.githubusercontent.com (que sí permite CORS).
  */
+import type { WeatherHour } from './weather'
 
 export type DayType = 'habil' | 'sabado' | 'domingo'
 
@@ -149,6 +150,28 @@ export async function loadHolidays(): Promise<Holidays> {
   } catch {
     return new Map()
   }
+}
+
+/** Pronóstico del clima de las próximas horas (Open-Meteo), o null si no se pudo leer. */
+export async function loadWeather(): Promise<WeatherHour[] | null> {
+  try {
+    const json = (await (await get('derived/clima_pronostico.json')).json()) as {
+      hours: Record<string, string>[]
+    }
+    return parseWeather(json.hours)
+  } catch {
+    return null
+  }
+}
+
+export function parseWeather(rows: Record<string, string>[]): WeatherHour[] {
+  const num = (v: string | undefined) => (v === undefined || v === '' ? null : Number(v))
+  return rows.map((r) => ({
+    time: new Date(r.time),
+    temperature: num(r.temperature),
+    precipitation: num(r.precipitation),
+    code: num(r.weather_code),
+  }))
 }
 
 export async function loadProfiles(): Promise<Profiles | null> {
