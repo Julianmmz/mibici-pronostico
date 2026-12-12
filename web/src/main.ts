@@ -6,6 +6,7 @@ import {
   Marker,
   NavigationControl,
   setWorkerUrl,
+  type ExpressionSpecification,
   type GeoJSONSource,
   type MapLayerMouseEvent,
 } from 'maplibre-gl'
@@ -38,6 +39,17 @@ import {
   type Level,
   type Mode,
 } from './logic'
+import {
+  formatClock,
+  formatPoint,
+  parsePoint,
+  planTrip,
+  totalMinutes,
+  type Chance,
+  type Point,
+  type TripOption,
+  type TripPlan,
+} from './trip'
 
 const REFRESH_MS = 2 * 60_000
 const ROSARIO: [number, number] = [-60.645, -32.948]
@@ -77,17 +89,26 @@ interface AppState {
   weather: WeatherHour[] | null
   selected: number | null
   userLocation: { lat: number; lon: number } | null
+  /** Planificador de viaje: activo, y los puntos de salida y llegada que se marcaron. */
+  trip: { active: boolean; origin: Point | null; destination: Point | null }
 }
 
+const params = new URLSearchParams(location.search)
+
 const state: AppState = {
-  mode: (new URLSearchParams(location.search).get('modo') as Mode) === 'dejar' ? 'dejar' : 'retirar',
+  mode: (params.get('modo') as Mode) === 'dejar' ? 'dejar' : 'retirar',
   stations: [],
   live: null,
   profiles: null,
   holidays: new Map(),
   weather: null,
-  selected: Number(new URLSearchParams(location.search).get('estacion')) || null,
+  selected: Number(params.get('estacion')) || null,
   userLocation: null,
+  trip: {
+    active: params.has('desde') || params.has('viaje'),
+    origin: parsePoint(params.get('desde')),
+    destination: parsePoint(params.get('hasta')),
+  },
 }
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T
@@ -113,6 +134,13 @@ map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
 // Las capas propias se agregan cada vez que termina de cargar un estilo (el inicial y los cambios de tema).
 // Se registra acá, antes de esperar los datos, para no perderse el evento si el estilo carga primero.
 map.on('style.load', () => addLayers())
+
+/** Estación con anillo marcado: la seleccionada o una recomendada por el planificador de viaje. */
+const MARKED: ExpressionSpecification = [
+  'any',
+  ['boolean', ['feature-state', 'selected'], false],
+  ['boolean', ['feature-state', 'trip'], false],
+]
 
 function geojson(): FeatureCollection {
   return {
@@ -155,13 +183,8 @@ function addLayers() {
         LEVEL_COLOR.ok,
         LEVEL_COLOR.off,
       ],
-      'circle-stroke-color': [
-        'case',
-        ['boolean', ['feature-state', 'selected'], false],
-        ring.selected,
-        ring.normal,
-      ],
-      'circle-stroke-width': ['case', ['boolean', ['feature-state', 'selected'], false], 3, 2],
+      'circle-stroke-color': ['case', MARKED, ring.selected, ring.normal],
+      'circle-stroke-width': ['case', MARKED, 3, 2],
     },
   })
   map.addLayer({
@@ -181,6 +204,7 @@ function addLayers() {
     },
   })
   if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: true })
+  for (const id of tripMarked) map.setFeatureState({ source: 'stations', id }, { trip: true })
 }
 
 function refreshMap() {
@@ -191,6 +215,10 @@ function updateUrl() {
   const params = new URLSearchParams()
   if (state.mode === 'dejar') params.set('modo', 'dejar')
   if (state.selected) params.set('estacion', String(state.selected))
+  const { trip } = state
+  if (trip.active && !trip.origin) params.set('viaje', '')
+  if (trip.active && trip.origin) params.set('desde', formatPoint(trip.origin))
+  if (trip.active && trip.destination) params.set('hasta', formatPoint(trip.destination))
   const q = params.toString()
   history.replaceState(null, '', q ? `?${q}` : location.pathname)
 }
@@ -263,6 +291,10 @@ function weatherSummary(): string {
 }
 
 function renderPanel() {
+  if (state.trip.active) {
+    renderTrip()
+    return
+  }
   const station = state.stations.find((s) => s.id === state.selected)
   if (!station) {
     panel.classList.remove('open')
@@ -407,7 +439,7 @@ async function refreshLive() {
     state.weather = weather ?? state.weather
     refreshMap()
     renderSummary()
-    if (state.selected) renderPanel()
+    if (state.selected || state.trip.active) renderPanel()
   } catch (err) {
     $('#summary').innerHTML = `<span class="error">No se pudo actualizar (${(err as Error).message})</span>`
   }
@@ -417,14 +449,240 @@ function locate() {
   if (!navigator.geolocation) return
   navigator.geolocation.getCurrentPosition(
     (pos) => {
-      state.userLocation = { lat: pos.coords.latitude, lon: pos.coords.longitude }
-      new Marker({ color: '#257de0' }).setLngLat([pos.coords.longitude, pos.coords.latitude]).addTo(map)
-      map.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 15 })
+      const here = { lat: pos.coords.latitude, lon: pos.coords.longitude }
+      if (!state.userLocation) new Marker({ color: '#257de0' }).setLngLat([here.lon, here.lat]).addTo(map)
+      state.userLocation = here
+      if (state.trip.active) {
+        // En el planificador, "mi ubicación" es el punto de salida.
+        setTripPoint('origin', here)
+        if (!state.trip.destination) map.flyTo({ center: [here.lon, here.lat], zoom: 14 })
+        return
+      }
+      map.flyTo({ center: [here.lon, here.lat], zoom: 15 })
       select(null)
     },
     () => alert('No pudimos obtener tu ubicación.'),
     { enableHighAccuracy: true, timeout: 10_000 },
   )
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Planificador de viaje
+
+const tripMarkers: Partial<Record<'origin' | 'destination', Marker>> = {}
+let tripMarked: number[] = []
+let tripPlan: TripPlan | null = null
+
+const CHANCE: Record<Chance, { level: Level; label: string }> = {
+  alta: { level: 'ok', label: 'Chance alta' },
+  media: { level: 'low', label: 'Chance media' },
+  baja: { level: 'none', label: 'Chance baja' },
+}
+
+function cursor(): string {
+  return state.trip.active ? 'crosshair' : ''
+}
+
+function startTrip() {
+  if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: false })
+  state.selected = null
+  state.trip.active = true
+  $('#trip').setAttribute('aria-pressed', 'true')
+  map.getCanvas().style.cursor = cursor()
+  for (const kind of ['origin', 'destination'] as const) {
+    const p = state.trip[kind]
+    if (p) placeTripMarker(kind, p)
+  }
+  updateUrl()
+  renderPanel()
+  fitTrip()
+}
+
+function endTrip() {
+  state.trip = { active: false, origin: null, destination: null }
+  for (const kind of ['origin', 'destination'] as const) {
+    tripMarkers[kind]?.remove()
+    delete tripMarkers[kind]
+  }
+  markTripStations([])
+  $('#trip').setAttribute('aria-pressed', 'false')
+  map.getCanvas().style.cursor = cursor()
+  updateUrl()
+  renderPanel()
+}
+
+function setTripPoint(kind: 'origin' | 'destination', point: Point) {
+  state.trip[kind] = point
+  placeTripMarker(kind, point)
+  updateUrl()
+  renderPanel()
+  if (kind === 'destination') fitTrip()
+}
+
+function placeTripMarker(kind: 'origin' | 'destination', p: Point) {
+  let marker = tripMarkers[kind]
+  if (!marker) {
+    // MapLibre posiciona el elemento con su propio transform: la gota rotada va adentro.
+    const el = document.createElement('div')
+    el.className = 'trip-marker'
+    const pin = el.appendChild(document.createElement('span'))
+    pin.className = `pin pin-${kind === 'origin' ? 'a' : 'b'}`
+    pin.dataset.letter = kind === 'origin' ? 'A' : 'B'
+    el.title = kind === 'origin' ? 'Salida (arrastrá para mover)' : 'Llegada (arrastrá para mover)'
+    marker = new Marker({ element: el, draggable: true, anchor: 'bottom' })
+    marker.on('dragend', () => {
+      const { lat, lng } = marker!.getLngLat()
+      state.trip[kind] = { lat, lon: lng }
+      updateUrl()
+      renderPanel()
+    })
+    tripMarkers[kind] = marker.setLngLat([p.lon, p.lat]).addTo(map)
+    return
+  }
+  marker.setLngLat([p.lon, p.lat])
+}
+
+/** Encuadra salida, llegada y las estaciones recomendadas, dejando lugar para el panel. */
+function fitTrip() {
+  const { origin, destination } = state.trip
+  if (!origin || !destination) return
+  const points: Point[] = [origin, destination]
+  for (const o of [tripPlan?.pickup[0], tripPlan?.dropoff[0]]) if (o) points.push(o.station)
+  const lats = points.map((p) => p.lat)
+  const lons = points.map((p) => p.lon)
+  const sheet = window.matchMedia('(max-width: 640px)').matches
+  const side = sheet ? 0 : panel.getBoundingClientRect().width + 24
+  const bottom = sheet ? panel.getBoundingClientRect().height + 24 : 0
+  map.fitBounds(
+    [
+      [Math.min(...lons), Math.min(...lats)],
+      [Math.max(...lons), Math.max(...lats)],
+    ],
+    sheet
+      ? { padding: { top: 90, left: 30, right: 30, bottom: 30 + bottom }, maxZoom: 15.5 } // arriba va la leyenda
+      : { padding: { top: 70, left: 60, right: 60 + side, bottom: 70 }, maxZoom: 15.5 },
+  )
+}
+
+function markTripStations(ids: number[]) {
+  const layers = Boolean(map.getSource('stations'))
+  if (layers) for (const id of tripMarked) map.setFeatureState({ source: 'stations', id }, { trip: false })
+  tripMarked = ids
+  if (layers) for (const id of ids) map.setFeatureState({ source: 'stations', id }, { trip: true })
+}
+
+function renderTrip() {
+  panel.classList.add('open')
+  const { origin, destination } = state.trip
+  const close = `<button class="close" aria-label="Salir del planificador">×</button>`
+  tripPlan = null
+
+  if (!origin || !destination) {
+    markTripStations([])
+    panelBody.innerHTML = `${close}
+      <h2>Planear viaje</h2>
+      <ol class="steps">
+        <li class="${origin ? 'done' : 'current'}">
+          <span class="pin pin-a" data-letter="A" aria-hidden="true"></span>
+          <div>Tocá en el mapa <strong>de dónde salís</strong>
+            ${origin ? '' : `<button class="link" id="trip-here">📍 Usar mi ubicación</button>`}</div>
+        </li>
+        <li class="${origin ? 'current' : ''}">
+          <span class="pin pin-b" data-letter="B" aria-hidden="true"></span>
+          <div>Tocá <strong>adónde vas</strong></div>
+        </li>
+      </ol>
+      <p class="note">Te decimos en qué estación conviene retirar y en cuál vas a tener más chances de
+      encontrar lugar para dejarla cuando llegues.</p>`
+  } else if (!state.live) {
+    panelBody.innerHTML = `${close}<h2>Tu viaje</h2><p class="muted">Cargando el estado de las estaciones…</p>`
+  } else {
+    const plan = planTrip({
+      origin,
+      destination,
+      stations: state.stations,
+      statuses: state.live.stations,
+      profiles: state.profiles,
+      holidays: state.holidays,
+      now: new Date(),
+    })
+    panelBody.innerHTML = `${close}<h2>Tu viaje</h2>${tripResults(plan)}`
+    markTripStations([plan.pickup[0], plan.dropoff[0]].filter(Boolean).map((o) => o.station.id))
+    tripPlan = plan
+  }
+
+  panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = endTrip
+  const here = panelBody.querySelector<HTMLButtonElement>('#trip-here')
+  if (here) here.onclick = locate
+  const reset = panelBody.querySelector<HTMLButtonElement>('#trip-reset')
+  if (reset)
+    reset.onclick = () => {
+      endTrip()
+      startTrip()
+    }
+  panelBody.querySelectorAll<HTMLButtonElement>('.options button').forEach((b) => {
+    b.onclick = () => {
+      const s = state.stations.find((x) => x.id === Number(b.dataset.id))
+      if (s) map.easeTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 15) })
+    }
+  })
+}
+
+function tripResults(plan: TripPlan): string {
+  const total = totalMinutes(plan)
+  if (!plan.pickup.length || !plan.dropoff.length || total === null) {
+    return `<p>No encontramos estaciones funcionando cerca. Probá con otros puntos.</p>${tripFooter()}`
+  }
+  const [p, d] = [plan.pickup[0], plan.dropoff[0]]
+  const walk = Math.round(p.walkMinutes + d.walkMinutes)
+  const sameStation = p.station.id === d.station.id
+  const walkInstead =
+    sameStation || plan.directWalkMinutes <= total + 2
+      ? `<p class="hint">Caminando directo son unos ${Math.round(plan.directWalkMinutes)} min: para este viaje capaz no conviene la bici.</p>`
+      : ''
+  return `
+    <p>Unos <strong>${Math.max(1, Math.round(total))} min</strong> puerta a puerta
+      <span class="muted">(${walk} caminando y ${Math.max(1, Math.round(plan.rideMinutes!))} en bici)</span>.</p>
+    ${walkInstead}
+    <h3>Dónde retirar</h3>
+    <ol class="options">${plan.pickup.map((o, i) => optionItem(o, 'retirar', i)).join('')}</ol>
+    <h3>Dónde dejarla</h3>
+    <ol class="options">${plan.dropoff.map((o, i) => optionItem(o, 'dejar', i)).join('')}</ol>
+    ${tripFooter()}`
+}
+
+function tripFooter(): string {
+  return `<p class="note">Estimamos con el estado actual y cómo suele cambiar cada estación a esa hora${
+    state.profiles ? '' : ' (todavía sin historial: por ahora solo el estado actual)'
+  }. Arrastrá A o B para ajustar.</p>
+    <button class="link" id="trip-reset">Nuevo viaje</button>`
+}
+
+function optionItem(o: TripOption, mode: Mode, index: number): string {
+  const chance = CHANCE[o.chance]
+  const unit = mode === 'retirar' ? ['bici', 'bicis'] : ['lugar', 'lugares']
+  const plural = (n: number) => `${n} ${unit[n === 1 ? 0 : 1]}`
+  const expected = Math.round(o.expected)
+  const walk = `${Math.max(1, Math.round(o.walkMinutes))} min a pie`
+  const when = formatClock(o.arrival)
+  const forecast = expected === o.current ? '' : ` · ~${plural(expected)} a las ${when}`
+  const details =
+    mode === 'retirar'
+      ? `${walk} · ${plural(o.current)} ahora${forecast}`
+      : `Llegás ${when} · ${plural(o.current)} ahora${expected === o.current ? '' : `, ~${expected} al llegar`} · ${walk} hasta B`
+  const usual =
+    o.share !== null && o.share >= 0.2
+      ? `<span class="muted">Suele estar ${mode === 'retirar' ? 'vacía' : 'llena'} a esa hora (${Math.round(o.share * 100)} % del tiempo)</span>`
+      : ''
+  return `<li><button data-id="${o.station.id}">
+      <span class="option-head">
+        ${index === 0 ? '<span class="pick">Recomendada</span>' : ''}
+        <span class="badge" style="--c:${LEVEL_COLOR[chance.level]}">${icon(chance.level)} ${chance.label}</span>
+      </span>
+      <strong>${o.station.name}</strong>
+      <span class="muted">${details}</span>
+      ${usual}
+    </button></li>`
 }
 
 async function start() {
@@ -433,6 +691,7 @@ async function start() {
   })
   $('#locate').onclick = locate
   $('#theme').onclick = theme.toggle
+  $('#trip').onclick = () => (state.trip.active ? endTrip() : startTrip())
   renderThemeButton()
   renderLegend()
   setMode(state.mode)
@@ -453,13 +712,25 @@ async function start() {
 
   // Los eventos por capa quedan registrados en el mapa, así que sobreviven a los cambios de estilo.
   map.on('click', 'stations-circle', (e: MapLayerMouseEvent) => {
+    if (state.trip.active) return // lo resuelve el clic general del planificador
     const id = Number(e.features?.[0]?.properties?.id)
     if (id) select(id)
   })
+  map.on('click', (e) => {
+    if (!state.trip.active) return
+    // Un toque sobre una estación usa su ubicación exacta; si no, el punto tocado.
+    const hit = map.getLayer('stations-circle')
+      ? map.queryRenderedFeatures(e.point, { layers: ['stations-circle'] })[0]
+      : undefined
+    const station = hit && state.stations.find((s) => s.id === Number(hit.properties?.id))
+    const point = station ? { lat: station.lat, lon: station.lon } : { lat: e.lngLat.lat, lon: e.lngLat.lng }
+    setTripPoint(state.trip.origin ? 'destination' : 'origin', point)
+  })
   map.on('mouseenter', 'stations-circle', () => (map.getCanvas().style.cursor = 'pointer'))
-  map.on('mouseleave', 'stations-circle', () => (map.getCanvas().style.cursor = ''))
+  map.on('mouseleave', 'stations-circle', () => (map.getCanvas().style.cursor = cursor()))
   refreshMap() // si las capas ya estaban (el estilo cargó antes que los datos), ahora se llenan
-  if (state.selected) select(state.selected)
+  if (state.trip.active) startTrip()
+  else if (state.selected) select(state.selected)
 
   setInterval(refreshLive, REFRESH_MS)
 }

@@ -48,6 +48,12 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
   qué tan seguido se queda sin bicis (o sin lugar) y los horarios de riesgo. El gráfico tiene tooltip y vista
   de tabla.
 - **Cerca mío:** las 3 estaciones más cercanas que tienen lo que buscás.
+- **Planear viaje:** marcás de dónde salís (tu ubicación o un toque en el mapa) y adónde vas, y te recomienda
+  en qué estación retirar y en cuál dejarla, con una chance alta/media/baja y dos alternativas. Para la
+  entrega calcula a qué hora llegarías (caminata + bici) y estima los anclajes libres *a esa hora*: el
+  estado actual más cómo suele cambiar esa estación en ese rato, y qué tan seguido suele estar llena. Entre
+  una estación cerca con poca chance y otra un poco más lejos con lugar seguro, prefiere caminar. Los
+  puntos A y B se pueden arrastrar y el viaje queda en la URL (`?desde=lat,lon&hasta=lat,lon`).
 - El estado se refleja en la URL (`?modo=dejar&estacion=12`) para compartir un link directo.
 - Los estados no dependen solo del color: cada estación lleva su número y cada estado su etiqueta.
 - **Clima:** temperatura y estado del tiempo en la barra de arriba, con aviso si se viene lluvia en las
@@ -124,6 +130,8 @@ npm run build
 - [ ] Modelo de pronóstico (bicis y anclajes a 15, 30 y 60 minutos) que les gane a esas referencias.
 - [x] Mapa web con el estado actual y el "día típico" de cada estación.
 - [x] Modo oscuro.
+- [x] Planificador de viaje: dónde retirar y dónde dejar según origen y destino.
+- [ ] Búsqueda por dirección en el planificador.
 - [ ] Pronóstico en el mapa.
 - [ ] Alertas: "avisame si mi estación se está quedando sin bicis".
 

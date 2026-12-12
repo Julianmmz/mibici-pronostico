@@ -94,6 +94,15 @@ operador, Bike to Bike).
 - Clima: `src/weather.ts` (lógica pura con tests: códigos WMO a texto, hora actual del pronóstico a ≤90 min,
   primera lluvia en 6 h con ≥0,2 mm o código de lluvia). Lee `data/derived/clima_pronostico.json` y lo
   muestra en la barra de resumen; si el archivo falta o es viejo, no muestra nada.
+- Planificador de viaje: `src/trip.ts` (lógica pura con tests). Candidatas a ≤900 m en línea recta (si hay
+  menos de 3, las 3 más cercanas), activas para retirar/devolver. Tiempos con factor de rodeo 1,3, a pie
+  80 m/min y en bici 250 m/min; la llegada a la entrega sale de la estación de retiro recomendada.
+  Estimación a la llegada = actual + (perfil[franja llegada] − perfil[franja ahora]) si es el mismo tipo de
+  día; chance baja si < 1 o vacía/llena ≥ 50 % del tiempo a esa hora, media si < 3 o ≥ 20 %. Orden: minutos
+  a pie + penalización (0/4/15). Cuando exista el modelo, reemplazar `expectedAt` por su pronóstico. En
+  `main.ts` el modo viaje usa un clic general del mapa (sobre una estación toma su ubicación), marcadores A/B
+  arrastrables (el `Marker` de MapLibre pisa `transform`: la gota rotada va en un elemento interno) y
+  feature-state `trip` para el anillo de las recomendadas. Falta búsqueda por dirección (Nominatim/Photon).
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 
