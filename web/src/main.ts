@@ -89,6 +89,9 @@ const map = new MapLibre({
   attributionControl: { compact: true },
 })
 map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
+// Las capas propias se agregan cada vez que termina de cargar un estilo (el inicial y los cambios de tema).
+// Se registra acá, antes de esperar los datos, para no perderse el evento si el estilo carga primero.
+map.on('style.load', () => addLayers())
 
 function geojson(): FeatureCollection {
   return {
@@ -401,8 +404,7 @@ async function start() {
   })
   map.on('mouseenter', 'stations-circle', () => (map.getCanvas().style.cursor = 'pointer'))
   map.on('mouseleave', 'stations-circle', () => (map.getCanvas().style.cursor = ''))
-  map.on('style.load', addLayers)
-  if (map.isStyleLoaded()) addLayers()
+  refreshMap() // si las capas ya estaban (el estilo cargó antes que los datos), ahora se llenan
   if (state.selected) select(state.selected)
 
   setInterval(refreshLive, REFRESH_MS)
