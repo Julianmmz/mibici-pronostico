@@ -1,0 +1,47 @@
+name: Recolectar datos
+
+# Guarda el estado de las estaciones cada 5 minutos (GitHub puede demorar las ejecuciones
+# programadas en horarios de mucha carga). En repos privados los minutos de Actions son
+# limitados, así que solo corre cuando el repo es público.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # El recolector no tiene dependencias externas: alcanza con Python.
+      - name: Tomar una observación
+        run: PYTHONPATH=src python -m mibici.collect
+
+      - name: Commitear
+        run: |
+          git add data
+          if git diff --cached --quiet; then
+            echo "Sin datos nuevos"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -m "datos: $(date -u +%FT%H:%MZ)"
+          for i in 1 2 3; do
+            git push && exit 0
+            git pull --rebase -q
+          done
+          exit 1

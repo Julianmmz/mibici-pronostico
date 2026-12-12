@@ -1,0 +1,104 @@
+station_id,name,lat,lon,address,capacity
+1,Museo Castagnino,-32.954214,-60.655987,Oroño 1658,20
+2,Paseo Pellegrini,-32.956663,-60.644869,Av. Pellegrini 1377,28
+3,Plaza López,-32.958121,-60.636702,Pellegrini  779,28
+4,Fac. de Ingeniería,-32.959215,-60.629449,Av. Pellegrini 280,24
+5,Ciudad Univ. I,-32.967366,-60.623572,Riobamba 239 BIS,21
+6,Ciudad Univ. II,-32.968500,-60.623980,Berruti 2271,16
+7,Terminal,-32.939449,-60.670543,Cafferata 723,28
+8,Fac. Medicina,-32.940349,-60.665243,Av. Francia 723,21
+9,Pueyrredón,-32.945899,-60.657239,San Luis 2435,20
+10,Fac. Ciencias Económicas,-32.949967,-60.654785,Bv. Oroño 1283,28
+11,Plaza San Martín,-32.944027,-60.650537,Mariano Moreno 779,20
+12,Plaza Pringles,-32.945310,-60.644498,Córdoba 1551,20
+13,Plaza Montenegro,-32.949384,-60.637409,San Luis 1020,21
+14,Plaza Sarmiento,-32.948826,-60.641777,Entre Rios 1016,35
+15,Plaza 25 de Mayo,-32.947552,-60.632888,Córdoba 720,35
+16,Pichincha,-32.936643,-60.651849,Salta 2220,20
+17,Distrito Centro,-32.935879,-60.642613,Wheelwright 1587,20
+18,Parque España,-32.940998,-60.634730,Dr. Mario Armas 1005,35
+21,Parque Independencia I,-32.953584,-60.663435,Av. Pellegrini 2775,12
+22,HECA / UCA,-32.952067,-60.670793,Av. Pellegrini 3275,20
+23,Parque Independencia II,-32.965120,-60.655928,Av. J Coronado 2667,20
+24,Parque de la Arenera,-32.926635,-60.658806,Av. Estanislao López 2861,20
+25,Plaza Suecia,-32.931849,-60.650181,Bv. Oroño 239 bis,20
+26,Gimnasio UNR,-32.940412,-60.649601,Mariano Moreno 483,20
+27,Abasto,-32.962681,-60.645239,Entre Ríos 2230,20
+28,Parque Hipólito Yrigoyen,-32.968068,-60.640594,27 de Febrero 891,16
+29,República de la Sexta,-32.963991,-60.636806,Buenos Aires 2181,20
+30,Barrio Martin,-32.953395,-60.629307,Mendoza 391,16
+31,Pichincha II,-32.935163,-60.659777,Salta 2820,20
+32,Plaza Cooperación,-32.941628,-60.638802,Tucuman 1221,20
+33,Barrio Parque,-32.958941,-60.670023,Av. Francia 2270,12
+34,Estadio Municipal,-32.963613,-60.665259,27 de Febrero 2700,20
+35,CC Echesortu,-32.945756,-60.672104,Mendoza 3481,20
+36,Paseo Pellegrini II,-32.955628,-60.651172,Av. Pellegrini 1851,20
+37,Club Provincial,-32.971511,-60.660308,Bv. Oroño 3180,16
+38,Barrio Hospitales,-32.970850,-60.644617,Rueda 1128,20
+39,Parque Hipólito Yrigoyen II,-32.969777,-60.633953,Além 2624,16
+40,Plaza Gral. Toribio de Luzuriaga,-32.977334,-60.644091,Av. San Martín 3427 y Uruguay,16
+41,Pellegrini y Avellaneda,-32.950199,-60.681567,Av. Pellegrini 4079,12
+42,Puerto Norte,-32.923015,-60.665678,Carballo 184,28
+43,Lagos y Segui,-32.974684,-60.669100,Ov. Lagos 3581 y Segui,16
+44,Barrio Matheu,-32.978554,-60.649391,Bv. Segui 1319 y Entre Ríos,16
+45,CC Echesortu II,-32.944419,-60.680022,Mendoza 4085 y Av. Avellaneda,20
+46,Bella Vista,-32.957784,-60.683734,Bv. Avellaneda 2389 y Godoy,12
+47,Alto Rosario,-32.926536,-60.669079,Junin 391,20
+48,Oroño y Segui,-32.976466,-60.661032,Bv. Segui 2186,16
+49,Plaza Eva Duarte de Perón,-32.978581,-60.634323,Ayacucho 3385 y Ayolas,20
+50,Refinería,-32.921711,-60.674591,Bv. Avellaneda  518 BIS y Carballo,16
+51,Arroyito,-32.916073,-60.673174,Bv. Avellaneda 1006 BIS y J. Ingenieros,16
+52,Barrio Agote,-32.934106,-60.665702,Salta 3228,20
+53,Cinco esquinas,-32.957083,-60.676324,Riobamba 3585  y San Nicolás,12
+54,Barrio Lourdes,-32.947594,-60.662103,Mendoza 2771,20
+57,Avellaneda y Córdoba,-32.939457,-60.679149,Avellaneda 835,20
+58,Distrito Oeste,-32.958187,-60.691324,Av. Pte. Perón 4602,20
+60,Portal Rosario,-32.909326,-60.683395,Nansen 335,20
+62,Lisandro de la Torre,-32.914228,-60.686351,Bv. Rondeau 112,21
+67,Plaza Alberdi,-32.894646,-60.692654,Bv. Rondeau 1950,20
+68,Rondeau y Washington,-32.900426,-60.690815,Bv. Rondeau 1365,16
+69,PAMI II,-32.912937,-60.680096,Olivé 1175,20
+70,La Rambla,-32.891805,-60.685771,Av. Eudoro Carrasco 2034,42
+71,La Florida,-32.884908,-60.687353,Av. Eudoro Carrasco 3226,20
+72,Parque Alem,-32.910503,-60.677572,Av. Frondizi 335,20
+73,Rondeau y Sorrento,-32.906549,-60.688922,Bv. Rondeau 883,16
+74,Mendoza y Sucre,-32.942375,-60.691032,Mendoza 4881,20
+75,Plaza Azcuénaga,-32.941427,-60.696252,Mendoza 5335,20
+76,Mendoza y Magallanes,-32.940079,-60.705073,Mendoza 6043,20
+77,Cuatro Plazas,-32.940247,-60.711147,Mendoza 6591,20
+78,Provincias Unidas y Eva Perón,-32.933226,-60.713076,Av. Provincias Unidas 410,20
+82,Distrito Noroeste,-32.928205,-60.712881,Av. Provincias Unidas 150 bis,20
+83,Rondeau y Ricardo Núñez,-32.884702,-60.695824,Bv. Rondeau 3263,20
+84,Rondeau y Martín Fierro,-32.878274,-60.697782,Bv. Rondeau 3967,20
+85,Costa Alta,-32.873641,-60.689076,Av. Eudoro Carrasco 4217,20
+86,Estación de Prueba,-32.965652,-60.712254,Av. Rivarola 6750,42
+87,San Martín y Quintana,-32.982582,-60.645027,Av. San Martín 3851,20
+88,Distrito Sur,-32.990427,-60.643197,Av. Uriburu 670,20
+89,Rosario Norte,-32.930972,-60.657499,Av. del Valle 2750,20
+90,San Martín y Regimiento 11,-32.998501,-60.648263,San Martín 5291,20
+91,Monumento Nacional a la Bandera,-32.947934,-60.628746,Av. Belgrano 850,30
+92,Las Heras,-32.999686,-60.643095,Av. Ntra. Sra. del Rosario 610,20
+93,O'Higgins,-32.999253,-60.629811,Av. Ntra. Sra. del Rosario 10,20
+94,San Martín y Arijón,-33.002414,-60.649179,Av. San Martín 5661,20
+95,Ayacucho y Arijón,-33.002331,-60.636076,Ayacucho 5671,20
+96,Polo Tecnológico,-32.995666,-60.636960,Ayacucho 5010,0
+97,Polo Tecnológico,-32.995666,-60.636960,Ayacucho 5010,20
+98,De la Resistencia,-32.986610,-60.628047,Güiraldes 206 bis,16
+99,San Martín y Cabildo,-33.007876,-60.650374,San Martín 6147,20
+100,La Guardia,-32.990912,-60.656961,Uriburu 1620,20
+101,Pueyrredón y Tucumán,-32.938759,-60.656220,Pueyrredón 425,20
+102,Distrito Sudoeste,-32.983896,-60.676701,Av. Francia 4485,20
+103,Oroño y Ombú,-33.006679,-60.664799,Oroño 5920,20
+104,Diagonales,-32.966915,-60.671761,Francia 2965,20
+105,San Martín y Uriburu,-32.991173,-60.646820,Av San Martin 4640,20
+106,Buenos Aires y 9 de Julio,-32.954599,-60.634540,Buenos Aires 1369,20
+107,Uriburu y Rodriguez,-32.991532,-60.670695,Uriburu 2575,0
+108,Uriburu y Rodriguez,-32.991532,-60.670695,Uriburu 2575,20
+109,27 de Febrero y San Nicolas,-32.961474,-60.677952,27 de Febrero 3619,20
+110,Bv. Oroño y Gutierrez,-32.993862,-60.665226,Oroño 4845,20
+111,Bv. Oroño y Lamadrid,-32.997875,-60.665166,Bv. Oroño 5140,20
+112,Bv. Oroño y Dr. Riva,-32.981227,-60.663062,Bv. Oroño 4030,20
+113,Alem y Cerrito,-32.963281,-60.632173,Leandro N Alem 2060,20
+114,Ov. Lagos y Quintana,-32.978192,-60.670023,Av. Ov. Lagos 3875,20
+115,Corrientes y 9 de Julio,-32.953162,-60.643810,9 de Julio 1367,20
+116,Lagos y Flamarión,-32.983105,-60.671225,Ov. Lagos 4311,20
