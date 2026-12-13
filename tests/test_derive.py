@@ -17,12 +17,20 @@ def data_dir(tmp_path, monkeypatch):
     for minute in range(0, 60, 5):
         rows.append(f"2026-12-12T21:{minute:02d}:00Z,1,{minute // 5},10,0,0,1,1")
     day.write_text("\n".join(rows) + "\n")
+    write_generated(tmp_path / "ciclovias.geojson", NOW - timedelta(days=1))  # al día
     return tmp_path
 
 
 @pytest.fixture(autouse=True)
 def no_weather(monkeypatch):
     monkeypatch.setattr(derive, "update_weather", lambda d, now: [])
+
+
+@pytest.fixture(autouse=True)
+def bike_lane_calls(monkeypatch):
+    calls = []
+    monkeypatch.setattr(derive, "update_bike_lanes", lambda d, now: calls.append(now) or 1)
+    return calls
 
 
 @pytest.fixture
@@ -68,7 +76,13 @@ def test_feriados_una_vez_por_dia_a_las_6(data_dir, holiday_calls):
 
 def test_forzar_recalcula_todo(data_dir, holiday_calls):
     write_generated(data_dir / "derived" / "profiles.json", NOW)
-    assert derive.run(data_dir, NOW, force=True) == ["feriados", "clima", "perfiles", "evaluación"]
+    assert derive.run(data_dir, NOW, force=True) == [
+        "feriados",
+        "clima",
+        "ciclovías",
+        "perfiles",
+        "evaluación",
+    ]
 
 
 def test_si_fallan_los_feriados_sigue_con_el_resto(data_dir, monkeypatch):
@@ -77,4 +91,13 @@ def test_si_fallan_los_feriados_sigue_con_el_resto(data_dir, monkeypatch):
 
     monkeypatch.setattr(derive, "update_holidays", broken)
     monkeypatch.setattr(derive, "update_weather", broken)
+    monkeypatch.setattr(derive, "update_bike_lanes", broken)
     assert derive.run(data_dir, NOW, force=True) == ["perfiles", "evaluación"]
+
+
+def test_ciclovias_una_vez_por_semana(data_dir, bike_lane_calls):
+    assert "ciclovías" not in derive.run(data_dir, NOW)
+    write_generated(data_dir / "ciclovias.geojson", NOW - timedelta(days=8))
+    write_generated(data_dir / "derived" / "profiles.json", NOW - timedelta(hours=2))
+    assert "ciclovías" in derive.run(data_dir, NOW)
+    assert len(bike_lane_calls) == 1

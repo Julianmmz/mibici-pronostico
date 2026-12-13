@@ -1,6 +1,6 @@
 name: Recalcular derivados
 
-# Normalmente los derivados (perfiles, evaluación y feriados) se actualizan solos desde la
+# Normalmente los derivados (perfiles, evaluación, clima, feriados y ciclovías) se actualizan solos desde la
 # recolección. Este workflow es para forzarlo a mano, por ejemplo después de cambiar el código.
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ jobs:
       - run: PYTHONPATH=src python -m mibici.derive --forzar
       - name: Commitear
         run: |
-          git add data/derived data/feriados.csv data/clima
+          git add data/derived data/feriados.csv data/clima data/ciclovias.geojson
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

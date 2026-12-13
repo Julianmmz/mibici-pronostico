@@ -5,7 +5,8 @@ El cron de GitHub Actions casi nunca dispara en este repo, y la recolección sí
 llama a este módulo después de cada observación y acá se decide qué recalcular:
 
 - perfiles del día típico, evaluación del pronóstico y clima: si tienen más de 55 minutos;
-- feriados: una vez por día, en la primera actualización después de las 6 de la mañana argentina.
+- feriados: una vez por día, en la primera actualización después de las 6 de la mañana argentina;
+- ciclovías (OpenStreetMap): si el archivo tiene más de una semana.
 
 Uso: python -m mibici.derive [--forzar] [--datos carpeta]
 """
@@ -17,6 +18,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from .ciclovias import update_bike_lanes
 from .clima import update_weather
 from .evaluate import write_evaluation
 from .feriados import update_holidays
@@ -25,6 +27,7 @@ from .store import ARGENTINA
 
 MAX_AGE = timedelta(minutes=55)
 HOLIDAYS_HOUR = 6  # hora argentina
+BIKE_LANES_MAX_AGE = timedelta(days=7)
 
 
 def generated_at(path: Path) -> datetime | None:
@@ -58,6 +61,14 @@ def run(data_dir: Path, now: datetime, force: bool = False) -> list[str]:
         done.append("clima")
     except Exception as error:  # sin Open-Meteo, el clima queda como estaba
         print(f"No se pudo actualizar el clima: {error}", file=sys.stderr)
+    if force or is_stale(data_dir / "ciclovias.geojson", now, BIKE_LANES_MAX_AGE):
+        try:
+            update_bike_lanes(data_dir, now)
+            done.append("ciclovías")
+        except (
+            Exception
+        ) as error:  # sin Overpass, quedan las ciclovías que había (se reintenta en 1 h)
+            print(f"No se pudieron actualizar las ciclovías: {error}", file=sys.stderr)
     write_profiles(data_dir)
     done.append("perfiles")
     if write_evaluation(data_dir) is not None:
