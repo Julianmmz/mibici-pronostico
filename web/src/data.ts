@@ -3,6 +3,7 @@
  * recolector commitea en el repo, servidos por raw.githubusercontent.com (que sí permite CORS).
  */
 import type { WeatherHour } from './weather'
+import type { BikeLanes } from './bikelanes'
 
 export type DayType = 'habil' | 'sabado' | 'domingo'
 
@@ -153,6 +154,15 @@ export async function loadHolidays(): Promise<Holidays> {
 }
 
 /** Pronóstico del clima de las próximas horas (Open-Meteo), o null si no se pudo leer. */
+/** Ciclovías de OpenStreetMap (ver `mibici.ciclovias`); null si el archivo no está. */
+export async function loadBikeLanes(): Promise<BikeLanes | null> {
+  try {
+    return (await (await get('ciclovias.geojson')).json()) as BikeLanes
+  } catch {
+    return null
+  }
+}
+
 export async function loadWeather(): Promise<WeatherHour[] | null> {
   try {
     const json = (await (await get('derived/clima_pronostico.json')).json()) as {
