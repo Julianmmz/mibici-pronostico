@@ -102,7 +102,15 @@ operador, Bike to Bike).
   a pie + penalización (0/4/15). Cuando exista el modelo, reemplazar `expectedAt` por su pronóstico. En
   `main.ts` el modo viaje usa un clic general del mapa (sobre una estación toma su ubicación), marcadores A/B
   arrastrables (el `Marker` de MapLibre pisa `transform`: la gota rotada va en un elemento interno) y
-  feature-state `trip` para el anillo de las recomendadas. Falta búsqueda por dirección (Nominatim/Photon).
+  feature-state `trip` para el anillo de las recomendadas.
+- Direcciones: `src/geocode.ts` (Nominatim, limitado al rectángulo de Rosario; solo al enviar y como mucho
+  1 por segundo, por la política del servidor público: nada de autocompletar). Recorridos: `src/route.ts`
+  (OSRM de FOSSGIS, `routing.openstreetmap.de/routed-foot|routed-bike`; cacheado por URL; si falla, línea
+  recta con el tiempo estimado). Se piden 3 tramos (a pie, bici, a pie) cuando cambian A, B o las
+  estaciones recomendadas (`routeKey`); los tiempos del resumen y de las recomendadas pasan a ser los del
+  recorrido. Capas `trip-bike` (con borde) y `trip-walk` (puntos) debajo de las estaciones. Los dos hosts
+  están permitidos en el entorno de Claude; en Playwright, servir sus respuestas con `page.route` + curl
+  (no ignorar errores de certificado).
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 

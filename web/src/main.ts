@@ -39,6 +39,8 @@ import {
   type Level,
   type Mode,
 } from './logic'
+import { searchPlaces, type Place } from './geocode'
+import { fetchLeg, routeGeoJSON, type Leg } from './route'
 import {
   formatClock,
   formatPoint,
@@ -63,6 +65,12 @@ const MAP_STYLE: Record<Theme, string> = {
 const RING: Record<Theme, { normal: string; selected: string }> = {
   light: { normal: '#ffffff', selected: '#191919' },
   dark: { normal: '#191919', selected: '#efefef' },
+}
+
+/** Recorrido del planificador: en bici, el azul de la serie; a pie, puntos en la tinta secundaria. */
+const ROUTE: Record<Theme, { bike: string; walk: string }> = {
+  light: { bike: '#257de0', walk: '#474747' },
+  dark: { bike: '#338ced', walk: '#c2c2c2' },
 }
 
 const LEVEL_COLOR: Record<Level, string> = {
@@ -90,8 +98,13 @@ interface AppState {
   selected: number | null
   userLocation: { lat: number; lon: number } | null
   /** Planificador de viaje: activo, y los puntos de salida y llegada que se marcaron. */
-  trip: { active: boolean; origin: Point | null; destination: Point | null }
+  trip: { active: boolean; origin: TripPoint | null; destination: TripPoint | null }
 }
+
+/** Un punto del viaje con el nombre que se muestra ("Tu ubicación", un lugar buscado, una estación…). */
+type TripPoint = Point & { label: string }
+
+const atPoint = (p: Point | null): TripPoint | null => p && { ...p, label: 'Punto en el mapa' }
 
 const params = new URLSearchParams(location.search)
 
@@ -106,8 +119,8 @@ const state: AppState = {
   userLocation: null,
   trip: {
     active: params.has('desde') || params.has('viaje'),
-    origin: parsePoint(params.get('desde')),
-    destination: parsePoint(params.get('hasta')),
+    origin: atPoint(parsePoint(params.get('desde'))),
+    destination: atPoint(parsePoint(params.get('hasta'))),
   },
 }
 
@@ -165,6 +178,33 @@ function geojson(): FeatureCollection {
 function addLayers() {
   if (map.getSource('stations')) return
   const ring = RING[currentTheme()]
+  const route = ROUTE[currentTheme()]
+  map.addSource('trip-route', { type: 'geojson', data: routeGeoJSON(routeLegs ?? []) })
+  map.addLayer({
+    id: 'trip-bike-casing',
+    type: 'line',
+    source: 'trip-route',
+    filter: ['==', ['get', 'profile'], 'bike'],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': ring.normal, 'line-width': 8 },
+  })
+  map.addLayer({
+    id: 'trip-bike',
+    type: 'line',
+    source: 'trip-route',
+    filter: ['==', ['get', 'profile'], 'bike'],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': route.bike, 'line-width': 4.5 },
+  })
+  map.addLayer({
+    id: 'trip-walk',
+    type: 'line',
+    source: 'trip-route',
+    filter: ['==', ['get', 'profile'], 'foot'],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    // Puntos: guiones de largo 0 con punta redonda.
+    paint: { 'line-color': route.walk, 'line-width': 4, 'line-dasharray': [0, 2] },
+  })
   map.addSource('stations', { type: 'geojson', data: geojson() })
   map.addLayer({
     id: 'stations-circle',
@@ -439,7 +479,8 @@ async function refreshLive() {
     state.weather = weather ?? state.weather
     refreshMap()
     renderSummary()
-    if (state.selected || state.trip.active) renderPanel()
+    const typing = state.trip.active && !(state.trip.origin && state.trip.destination)
+    if ((state.selected || state.trip.active) && !typing) renderPanel()
   } catch (err) {
     $('#summary').innerHTML = `<span class="error">No se pudo actualizar (${(err as Error).message})</span>`
   }
@@ -454,8 +495,7 @@ function locate() {
       state.userLocation = here
       if (state.trip.active) {
         // En el planificador, "mi ubicación" es el punto de salida.
-        setTripPoint('origin', here)
-        if (!state.trip.destination) map.flyTo({ center: [here.lon, here.lat], zoom: 14 })
+        setTripPoint('origin', { ...here, label: 'Tu ubicación' })
         return
       }
       map.flyTo({ center: [here.lon, here.lat], zoom: 15 })
@@ -469,9 +509,20 @@ function locate() {
 // ---------------------------------------------------------------------------------------------------------
 // Planificador de viaje
 
-const tripMarkers: Partial<Record<'origin' | 'destination', Marker>> = {}
+type End = 'origin' | 'destination'
+
+const tripMarkers: Partial<Record<End, Marker>> = {}
 let tripMarked: number[] = []
 let tripPlan: TripPlan | null = null
+/** Recorrido dibujado: a pie, en bici, a pie. `routeKey` identifica para qué puntos y estaciones es. */
+let routeKey = ''
+let routeLegs: Leg[] | null = null
+let lastSearch = 0
+
+const END_TEXT: Record<End, { ask: string; set: string; letter: string }> = {
+  origin: { ask: '¿De dónde salís?', set: 'Salís de', letter: 'A' },
+  destination: { ask: '¿Adónde vas?', set: 'Vas a', letter: 'B' },
+}
 
 const CHANCE: Record<Chance, { level: Level; label: string }> = {
   alta: { level: 'ok', label: 'Chance alta' },
@@ -500,26 +551,39 @@ function startTrip() {
 
 function endTrip() {
   state.trip = { active: false, origin: null, destination: null }
-  for (const kind of ['origin', 'destination'] as const) {
-    tripMarkers[kind]?.remove()
-    delete tripMarkers[kind]
-  }
+  for (const kind of ['origin', 'destination'] as const) clearTripMarker(kind)
   markTripStations([])
+  setRoute(null)
   $('#trip').setAttribute('aria-pressed', 'false')
   map.getCanvas().style.cursor = cursor()
   updateUrl()
   renderPanel()
 }
 
-function setTripPoint(kind: 'origin' | 'destination', point: Point) {
+function setTripPoint(kind: End, point: TripPoint) {
   state.trip[kind] = point
   placeTripMarker(kind, point)
   updateUrl()
   renderPanel()
-  if (kind === 'destination') fitTrip()
+  if (state.trip.origin && state.trip.destination) fitTrip()
+  else map.easeTo({ center: [point.lon, point.lat], zoom: Math.max(map.getZoom(), 14) })
 }
 
-function placeTripMarker(kind: 'origin' | 'destination', p: Point) {
+/** "Cambiar": borra ese punto y vuelve a pedirlo. */
+function clearTripPoint(kind: End) {
+  state.trip[kind] = null
+  clearTripMarker(kind)
+  updateUrl()
+  renderPanel()
+  panelBody.querySelector<HTMLInputElement>(`form[data-kind="${kind}"] input`)?.focus()
+}
+
+function clearTripMarker(kind: End) {
+  tripMarkers[kind]?.remove()
+  delete tripMarkers[kind]
+}
+
+function placeTripMarker(kind: End, p: Point) {
   let marker = tripMarkers[kind]
   if (!marker) {
     // MapLibre posiciona el elemento con su propio transform: la gota rotada va adentro.
@@ -527,12 +591,12 @@ function placeTripMarker(kind: 'origin' | 'destination', p: Point) {
     el.className = 'trip-marker'
     const pin = el.appendChild(document.createElement('span'))
     pin.className = `pin pin-${kind === 'origin' ? 'a' : 'b'}`
-    pin.dataset.letter = kind === 'origin' ? 'A' : 'B'
+    pin.dataset.letter = END_TEXT[kind].letter
     el.title = kind === 'origin' ? 'Salida (arrastrá para mover)' : 'Llegada (arrastrá para mover)'
     marker = new Marker({ element: el, draggable: true, anchor: 'bottom' })
     marker.on('dragend', () => {
       const { lat, lng } = marker!.getLngLat()
-      state.trip[kind] = { lat, lon: lng }
+      state.trip[kind] = { lat, lon: lng, label: 'Punto en el mapa' }
       updateUrl()
       renderPanel()
     })
@@ -571,6 +635,64 @@ function markTripStations(ids: number[]) {
   if (layers) for (const id of ids) map.setFeatureState({ source: 'stations', id }, { trip: true })
 }
 
+/** Pide el recorrido por calles del plan (si cambió) y lo dibuja; con `null` lo borra. */
+function setRoute(plan: TripPlan | null) {
+  const { origin, destination } = state.trip
+  const [p, d] = [plan?.pickup[0], plan?.dropoff[0]]
+  if (!origin || !destination || !p || !d) {
+    routeKey = ''
+    routeLegs = null
+    ;(map.getSource('trip-route') as GeoJSONSource | undefined)?.setData(routeGeoJSON([]))
+    return
+  }
+  const key = JSON.stringify([formatPoint(origin), p.station.id, d.station.id, formatPoint(destination)])
+  if (key === routeKey) return
+  routeKey = key
+  routeLegs = null
+  ;(map.getSource('trip-route') as GeoJSONSource | undefined)?.setData(routeGeoJSON([]))
+  Promise.all([
+    fetchLeg('foot', origin, p.station),
+    fetchLeg('bike', p.station, d.station),
+    fetchLeg('foot', d.station, destination),
+  ]).then((legs) => {
+    if (routeKey !== key) return // mientras tanto cambió el viaje
+    routeLegs = legs
+    ;(map.getSource('trip-route') as GeoJSONSource | undefined)?.setData(routeGeoJSON(legs))
+    // Vuelve a dibujar el panel con los tiempos por calles, sin perder el desplazamiento.
+    const scroll = panel.scrollTop
+    renderTrip()
+    panel.scrollTop = scroll
+  })
+}
+
+function endsBlock(): string {
+  const { origin } = state.trip
+  const firstMissing = (['origin', 'destination'] as const).find((k) => !state.trip[k])
+  return `<ol class="steps">${(['origin', 'destination'] as const)
+    .map((kind) => {
+      const point = state.trip[kind]
+      const text = END_TEXT[kind]
+      const pin = `<span class="pin pin-${kind === 'origin' ? 'a' : 'b'}" data-letter="${text.letter}" aria-hidden="true"></span>`
+      if (point)
+        return `<li class="done">${pin}<div class="end">
+          <span class="muted">${text.set}</span> <strong>${escapeHtml(point.label)}</strong>
+          <button class="link inline" data-change="${kind}">Cambiar</button></div></li>`
+      return `<li class="${kind === firstMissing ? 'current' : ''}">${pin}<div class="end">
+          <label for="q-${kind}"><strong>${text.ask}</strong></label>
+          <form class="search" data-kind="${kind}" role="search">
+            <input id="q-${kind}" type="search" name="q" placeholder="Dirección o lugar" autocomplete="off" />
+            <button type="submit">Buscar</button>
+          </form>
+          <ul class="places" data-kind="${kind}" aria-live="polite"></ul>
+          <span class="muted small">${
+            kind === 'origin' && !origin
+              ? `<button class="link inline" id="trip-here">📍 Usar mi ubicación</button> o tocá en el mapa`
+              : 'o tocá en el mapa'
+          }</span></div></li>`
+    })
+    .join('')}</ol>`
+}
+
 function renderTrip() {
   panel.classList.add('open')
   const { origin, destination } = state.trip
@@ -579,23 +701,12 @@ function renderTrip() {
 
   if (!origin || !destination) {
     markTripStations([])
-    panelBody.innerHTML = `${close}
-      <h2>Planear viaje</h2>
-      <ol class="steps">
-        <li class="${origin ? 'done' : 'current'}">
-          <span class="pin pin-a" data-letter="A" aria-hidden="true"></span>
-          <div>Tocá en el mapa <strong>de dónde salís</strong>
-            ${origin ? '' : `<button class="link" id="trip-here">📍 Usar mi ubicación</button>`}</div>
-        </li>
-        <li class="${origin ? 'current' : ''}">
-          <span class="pin pin-b" data-letter="B" aria-hidden="true"></span>
-          <div>Tocá <strong>adónde vas</strong></div>
-        </li>
-      </ol>
+    setRoute(null)
+    panelBody.innerHTML = `${close}<h2>Planear viaje</h2>${endsBlock()}
       <p class="note">Te decimos en qué estación conviene retirar y en cuál vas a tener más chances de
       encontrar lugar para dejarla cuando llegues.</p>`
   } else if (!state.live) {
-    panelBody.innerHTML = `${close}<h2>Tu viaje</h2><p class="muted">Cargando el estado de las estaciones…</p>`
+    panelBody.innerHTML = `${close}<h2>Tu viaje</h2>${endsBlock()}<p class="muted">Cargando el estado de las estaciones…</p>`
   } else {
     const plan = planTrip({
       origin,
@@ -606,9 +717,10 @@ function renderTrip() {
       holidays: state.holidays,
       now: new Date(),
     })
-    panelBody.innerHTML = `${close}<h2>Tu viaje</h2>${tripResults(plan)}`
-    markTripStations([plan.pickup[0], plan.dropoff[0]].filter(Boolean).map((o) => o.station.id))
     tripPlan = plan
+    setRoute(plan)
+    panelBody.innerHTML = `${close}<h2>Tu viaje</h2>${endsBlock()}${tripResults(plan)}`
+    markTripStations([plan.pickup[0], plan.dropoff[0]].filter(Boolean).map((o) => o.station.id))
   }
 
   panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = endTrip
@@ -620,6 +732,15 @@ function renderTrip() {
       endTrip()
       startTrip()
     }
+  panelBody.querySelectorAll<HTMLButtonElement>('[data-change]').forEach((b) => {
+    b.onclick = () => clearTripPoint(b.dataset.change as End)
+  })
+  panelBody.querySelectorAll<HTMLFormElement>('form.search').forEach((form) => {
+    form.onsubmit = (e) => {
+      e.preventDefault()
+      void search(form.dataset.kind as End, new FormData(form).get('q') as string)
+    }
+  })
   panelBody.querySelectorAll<HTMLButtonElement>('.options button').forEach((b) => {
     b.onclick = () => {
       const s = state.stations.find((x) => x.id === Number(b.dataset.id))
@@ -628,42 +749,90 @@ function renderTrip() {
   })
 }
 
+async function search(kind: End, query: string) {
+  const list = panelBody.querySelector<HTMLUListElement>(`.places[data-kind="${kind}"]`)
+  if (!list || !query.trim()) return
+  list.innerHTML = `<li class="muted">Buscando…</li>`
+  // El servidor público de Nominatim pide como mucho una búsqueda por segundo.
+  const wait = lastSearch + 1100 - Date.now()
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+  lastSearch = Date.now()
+  let places: Place[]
+  try {
+    places = await searchPlaces(query)
+  } catch {
+    list.innerHTML = `<li class="muted">No pudimos buscar ahora. Tocá en el mapa para marcar el punto.</li>`
+    return
+  }
+  if (!places.length) {
+    list.innerHTML = `<li class="muted">No lo encontramos en Rosario. Probá con un lugar conocido o la calle
+      sola, o tocá en el mapa.</li>`
+    return
+  }
+  list.innerHTML = places
+    .map(
+      (p, i) =>
+        `<li><button data-i="${i}"><strong>${escapeHtml(p.label)}</strong>${
+          p.detail ? `<span class="muted">${escapeHtml(p.detail)}</span>` : ''
+        }</button></li>`,
+    )
+    .join('')
+  list.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+    b.onclick = () => {
+      const p = places[Number(b.dataset.i)]
+      setTripPoint(kind, { lat: p.lat, lon: p.lon, label: p.label })
+    }
+  })
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+}
+
 function tripResults(plan: TripPlan): string {
-  const total = totalMinutes(plan)
-  if (!plan.pickup.length || !plan.dropoff.length || total === null) {
+  const estimate = totalMinutes(plan)
+  if (!plan.pickup.length || !plan.dropoff.length || estimate === null) {
     return `<p>No encontramos estaciones funcionando cerca. Probá con otros puntos.</p>${tripFooter()}`
   }
   const [p, d] = [plan.pickup[0], plan.dropoff[0]]
-  const walk = Math.round(p.walkMinutes + d.walkMinutes)
-  const sameStation = p.station.id === d.station.id
+  // Con el recorrido por calles, los tiempos salen de ahí; mientras tanto, de la estimación en línea recta.
+  const legs = routeLegs
+  const walkMin = legs ? legs[0].minutes + legs[2].minutes : p.walkMinutes + d.walkMinutes
+  const rideMin = legs ? legs[1].minutes : plan.rideMinutes!
+  const total = walkMin + rideMin
+  const km = legs?.[1].routed ? `, ${formatDistance(legs[1].meters)} por calles` : ''
   const walkInstead =
-    sameStation || plan.directWalkMinutes <= total + 2
+    p.station.id === d.station.id || plan.directWalkMinutes <= total + 2
       ? `<p class="hint">Caminando directo son unos ${Math.round(plan.directWalkMinutes)} min: para este viaje capaz no conviene la bici.</p>`
       : ''
   return `
-    <p>Unos <strong>${Math.max(1, Math.round(total))} min</strong> puerta a puerta
-      <span class="muted">(${walk} caminando y ${Math.max(1, Math.round(plan.rideMinutes!))} en bici)</span>.</p>
+    <p class="trip-total">Unos <strong>${Math.max(1, Math.round(total))} min</strong> puerta a puerta
+      <span class="muted">(${Math.round(walkMin)} caminando y ${Math.max(1, Math.round(rideMin))} en bici${km})</span>.</p>
     ${walkInstead}
     <h3>Dónde retirar</h3>
-    <ol class="options">${plan.pickup.map((o, i) => optionItem(o, 'retirar', i)).join('')}</ol>
+    <ol class="options">${plan.pickup.map((o, i) => optionItem(o, 'retirar', i, legs?.[0])).join('')}</ol>
     <h3>Dónde dejarla</h3>
-    <ol class="options">${plan.dropoff.map((o, i) => optionItem(o, 'dejar', i)).join('')}</ol>
+    <ol class="options">${plan.dropoff.map((o, i) => optionItem(o, 'dejar', i, legs?.[2])).join('')}</ol>
     ${tripFooter()}`
 }
 
 function tripFooter(): string {
-  return `<p class="note">Estimamos con el estado actual y cómo suele cambiar cada estación a esa hora${
-    state.profiles ? '' : ' (todavía sin historial: por ahora solo el estado actual)'
-  }. Arrastrá A o B para ajustar.</p>
+  return `<p class="note">En el mapa: <span class="route-key bike" aria-hidden="true"></span>en bici,
+    <span class="route-key walk" aria-hidden="true"></span>a pie. Estimamos con el estado actual y cómo suele
+    cambiar cada estación a esa hora${
+      state.profiles ? '' : ' (todavía sin historial: por ahora solo el estado actual)'
+    }. Arrastrá A o B para ajustar.</p>
     <button class="link" id="trip-reset">Nuevo viaje</button>`
 }
 
-function optionItem(o: TripOption, mode: Mode, index: number): string {
+/** `walkLeg`: el tramo a pie por calles de la opción recomendada, si ya llegó. */
+function optionItem(o: TripOption, mode: Mode, index: number, walkLeg?: Leg): string {
   const chance = CHANCE[o.chance]
   const unit = mode === 'retirar' ? ['bici', 'bicis'] : ['lugar', 'lugares']
   const plural = (n: number) => `${n} ${unit[n === 1 ? 0 : 1]}`
   const expected = Math.round(o.expected)
-  const walk = `${Math.max(1, Math.round(o.walkMinutes))} min a pie`
+  const minutes = index === 0 && walkLeg ? walkLeg.minutes : o.walkMinutes
+  const walk = `${Math.max(1, Math.round(minutes))} min a pie`
   const when = formatClock(o.arrival)
   const forecast = expected === o.current ? '' : ` · ~${plural(expected)} a las ${when}`
   const details =
@@ -723,7 +892,9 @@ async function start() {
       ? map.queryRenderedFeatures(e.point, { layers: ['stations-circle'] })[0]
       : undefined
     const station = hit && state.stations.find((s) => s.id === Number(hit.properties?.id))
-    const point = station ? { lat: station.lat, lon: station.lon } : { lat: e.lngLat.lat, lon: e.lngLat.lng }
+    const point = station
+      ? { lat: station.lat, lon: station.lon, label: `Estación ${station.name}` }
+      : { lat: e.lngLat.lat, lon: e.lngLat.lng, label: 'Punto en el mapa' }
     setTripPoint(state.trip.origin ? 'destination' : 'origin', point)
   })
   map.on('mouseenter', 'stations-circle', () => (map.getCanvas().style.cursor = 'pointer'))

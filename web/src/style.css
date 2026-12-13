@@ -537,10 +537,6 @@ main {
   color: var(--text);
 }
 
-.steps li.done {
-  text-decoration: line-through;
-}
-
 .steps .pin {
   flex: none;
   width: 22px;
@@ -609,6 +605,107 @@ main {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--accent);
+}
+
+.end {
+  flex: 1;
+  min-width: 0;
+}
+
+.search {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--axis);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.search input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.search button {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.places {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.places li {
+  font-size: 13px;
+}
+
+.places button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.places button:hover strong {
+  color: var(--accent);
+}
+
+.link.inline {
+  display: inline;
+  margin: 0;
+}
+
+.small {
+  font-size: 13px;
+}
+
+.steps li.done {
+  text-decoration: none;
+  color: var(--text);
+}
+
+/* Muestras del recorrido para la nota: línea llena (bici) y puntos (a pie). */
+.route-key {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  margin: 0 5px 0 2px;
+  vertical-align: middle;
+}
+
+.route-key.bike {
+  border-top: 4px solid var(--series);
+  border-radius: 2px;
+}
+
+.route-key.walk {
+  border-top: 4px dotted var(--muted);
 }
 
 /* Celular: el panel se vuelve una hoja que sube desde abajo. */
