@@ -16,7 +16,6 @@ import { renderDayChart } from './chart'
 import { currentTheme, initTheme, type Theme } from './theme'
 import { currentHour, describeCode, formatHour, isRainy, rainAhead, type WeatherHour } from './weather'
 import {
-  loadBikeLanes,
   loadHolidays,
   loadLive,
   loadProfiles,
@@ -41,8 +40,7 @@ import {
   type Mode,
 } from './logic'
 import { searchPlaces, type Place } from './geocode'
-import { fetchBike, fetchLeg, routeGeoJSON, type BikeChoice, type Leg } from './route'
-import { buildIndex, type BikeLanes, type LaneIndex } from './bikelanes'
+import { fetchLeg, routeGeoJSON, type Leg } from './route'
 import {
   formatClock,
   formatPoint,
@@ -67,22 +65,6 @@ const MAP_STYLE: Record<Theme, string> = {
 const RING: Record<Theme, { normal: string; selected: string }> = {
   light: { normal: '#ffffff', selected: '#191919' },
   dark: { normal: '#191919', selected: '#efefef' },
-}
-
-/** Ciclovías: verde azulado, distinto del azul del recorrido y del verde de "disponible". */
-const LANE_COLOR: Record<Theme, string> = { light: '#0d7f73', dark: '#3fb8a8' }
-
-let bikeLanes: BikeLanes | null = null
-let laneIndex: LaneIndex | null = null
-let showLanes = readPref('ciclovias') !== 'no'
-
-/** localStorage puede no estar disponible (navegación privada en algunos navegadores). */
-function readPref(key: string): string | null {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
-  }
 }
 
 /** Recorrido del planificador: en bici, el azul de la serie; a pie, puntos en la tinta secundaria. */
@@ -199,30 +181,6 @@ function addLayers() {
   if (map.getSource('stations')) return
   const ring = RING[currentTheme()]
   const route = ROUTE[currentTheme()]
-  map.addSource('bike-lanes', {
-    type: 'geojson',
-    data: bikeLanes ?? { type: 'FeatureCollection', features: [] },
-  })
-  map.addLayer({
-    id: 'bike-lanes',
-    type: 'line',
-    source: 'bike-lanes',
-    layout: { 'line-join': 'round', 'line-cap': 'round', visibility: showLanes ? 'visible' : 'none' },
-    paint: {
-      'line-color': LANE_COLOR[currentTheme()],
-      // Separadas y sendas más marcadas que los carriles pintados.
-      'line-width': [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        12,
-        ['match', ['get', 'tipo'], 'carril', 1, 1.6],
-        16,
-        ['match', ['get', 'tipo'], 'carril', 2.5, 4],
-      ],
-      'line-opacity': ['match', ['get', 'tipo'], 'carril', 0.65, 0.95],
-    },
-  })
   map.addSource('trip-route', { type: 'geojson', data: routeGeoJSON(routeLegs ?? []) })
   map.addLayer({
     id: 'trip-bike-casing',
@@ -514,24 +472,6 @@ function renderLegend() {
         `<span><b class="dot${l === 'low' ? ' dark' : ''}" style="background:${LEVEL_COLOR[l]}">${n}</b>${t}</span>`,
     )
     .join('')
-  const legend = $('#legend')
-  const toggle = document.createElement('button')
-  toggle.className = 'lanes-toggle'
-  toggle.setAttribute('aria-pressed', String(showLanes))
-  toggle.title = showLanes ? 'Ocultar ciclovías' : 'Mostrar ciclovías'
-  toggle.innerHTML = `<i class="lane-key" aria-hidden="true"></i>Ciclovías`
-  toggle.onclick = () => {
-    showLanes = !showLanes
-    try {
-      localStorage.setItem('ciclovias', showLanes ? 'si' : 'no')
-    } catch {
-      // sin localStorage, la elección dura hasta recargar
-    }
-    if (map.getLayer('bike-lanes'))
-      map.setLayoutProperty('bike-lanes', 'visibility', showLanes ? 'visible' : 'none')
-    renderLegend()
-  }
-  legend.append(toggle)
 }
 
 async function refreshLive() {
@@ -581,7 +521,6 @@ let tripPlan: TripPlan | null = null
 /** Recorrido dibujado: a pie, en bici, a pie. `routeKey` identifica para qué puntos y estaciones es. */
 let routeKey = ''
 let routeLegs: Leg[] | null = null
-let bikeChoice: BikeChoice | null = null
 let lastSearch = 0
 
 const END_TEXT: Record<End, { ask: string; set: string; letter: string }> = {
@@ -714,7 +653,6 @@ function setRoute(plan: TripPlan | null) {
   if (!origin || !destination || !p || !d) {
     routeKey = ''
     routeLegs = null
-    bikeChoice = null
     ;(map.getSource('trip-route') as GeoJSONSource | undefined)?.setData(routeGeoJSON([]))
     return
   }
@@ -722,17 +660,14 @@ function setRoute(plan: TripPlan | null) {
   if (key === routeKey) return
   routeKey = key
   routeLegs = null
-  bikeChoice = null
   ;(map.getSource('trip-route') as GeoJSONSource | undefined)?.setData(routeGeoJSON([]))
   Promise.all([
     fetchLeg('foot', origin, p.station),
-    fetchBike(p.station, d.station, laneIndex),
+    fetchLeg('bike', p.station, d.station),
     fetchLeg('foot', d.station, destination),
-  ]).then(([walkIn, bike, walkOut]) => {
+  ]).then((legs) => {
     if (routeKey !== key) return // mientras tanto cambió el viaje
-    const legs = [walkIn, bike.leg, walkOut]
     routeLegs = legs
-    bikeChoice = bike
     ;(map.getSource('trip-route') as GeoJSONSource | undefined)?.setData(routeGeoJSON(legs))
     // Vuelve a dibujar el panel con los tiempos por calles, sin perder el desplazamiento.
     const scroll = panel.scrollTop
@@ -884,32 +819,12 @@ function tripResults(plan: TripPlan): string {
   return `
     <p class="trip-total">Unos <strong>${Math.max(1, Math.round(total))} min</strong> puerta a puerta
       <span class="muted">(${Math.round(walkMin)} caminando y ${Math.max(1, Math.round(rideMin))} en bici${km})</span>.</p>
-    ${lanesNote()}
     ${walkInstead}
     <h3>Dónde retirar</h3>
     <ol class="options">${plan.pickup.map((o, i) => optionItem(o, 'retirar', i, legs?.[0])).join('')}</ol>
     <h3>Dónde dejarla</h3>
     <ol class="options">${plan.dropoff.map((o, i) => optionItem(o, 'dejar', i, legs?.[2])).join('')}</ol>
     ${tripFooter()}`
-}
-
-/** Cuánto del tramo en bici va por ciclovía y, si se eligió un rodeo, por qué. */
-function lanesNote(): string {
-  const choice = bikeChoice
-  if (!choice || !choice.leg.routed || !laneIndex) return ''
-  const share = choice.leg.meters ? choice.laneMeters / choice.leg.meters : 0
-  if (choice.laneMeters < 100)
-    return `<p class="lanes-note muted">El tramo en bici casi no tiene ciclovía.</p>`
-  const extra = Math.round(choice.leg.minutes - choice.fastestMinutes)
-  const gain = choice.laneMeters - choice.fastestLaneMeters
-  const detour =
-    gain >= 100
-      ? ` Elegimos un camino ${extra >= 1 ? `${extra} min más largo` : 'casi igual de rápido'} que el más directo,
-        con ${formatDistance(gain)} más de ciclovía.`
-      : ''
-  return `<p class="lanes-note"><i class="lane-key" aria-hidden="true"></i><strong>${formatDistance(
-    choice.laneMeters,
-  )}</strong> por ciclovía (${Math.round(share * 100)} % del tramo en bici).${detour}</p>`
 }
 
 function tripFooter(): string {
@@ -960,19 +875,6 @@ async function start() {
   renderThemeButton()
   renderLegend()
   setMode(state.mode)
-
-  // Las ciclovías no frenan el resto: se cargan aparte.
-  void loadBikeLanes().then((lanes) => {
-    if (!lanes) return
-    bikeLanes = lanes
-    laneIndex = buildIndex(lanes)
-    ;(map.getSource('bike-lanes') as GeoJSONSource | undefined)?.setData(lanes)
-    // Un viaje ya armado se recalcula para preferir ciclovías.
-    if (state.trip.active) {
-      routeKey = ''
-      renderPanel()
-    }
-  })
 
   const [stations, live, profiles, holidays, weather] = await Promise.all([
     loadStations(),

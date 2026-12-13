@@ -69,12 +69,6 @@ operador, Bike to Bike).
   fechas viejas con la API de archivo (tiene días de demora). **Desde este entorno de Claude Open-Meteo
   responde "límite diario superado"** (IP compartida): probar en Actions. Atribución CC BY 4.0 en el README.
   Para el modelo: a 15–60 min el clima actual ya se conoce, usar el historial en el momento del pronóstico.
-- `src/mibici/ciclovias.py`: ciclovías de OpenStreetMap con Overpass (`overpass-api.de`, rectángulo de
-  Rosario) a `data/ciclovias.geojson` (~1.300 tramos, ~220 km, ~330 KB): tipo `ciclovia` (cycleway o track),
-  `carril` (lane) o `senda` (bicycle=designated en camino peatonal). El portal de la Municipalidad corta
-  conexiones desde fuera de Argentina, por eso OSM. Desde `derive`, si el archivo tiene más de 7 días; si
-  Overpass responde vacío no pisa. **Desde este entorno de Claude Overpass corta la conexión**: probar en
-  Actions (derive.yml). BRouter (perfil "safety") responde 403 a clientes externos: descartado.
 - `src/mibici/derive.py`: **el cron de GitHub no dispara en este repo** (cero corridas `schedule`), así que
   la recolección llama a `mibici.derive` después de cada observación: clima + perfiles + evaluación si
   tienen más de 55 min, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
@@ -117,14 +111,6 @@ operador, Bike to Bike).
   recorrido. Capas `trip-bike` (con borde) y `trip-walk` (puntos) debajo de las estaciones. Los dos hosts
   están permitidos en el entorno de Claude; en Playwright, servir sus respuestas con `page.route` + curl
   (no ignorar errores de certificado).
-- Ciclovías en la web: `src/bikelanes.ts` (lógica pura con tests): grilla de ~200 m para buscar tramos,
-  `laneMeters` (muestras cada 10 m a ≤15 m de una ciclovía), `nearestLanePoint` y `chooseRoute`: minimiza
-  minutos − 2 × km por ciclovía, con tope de 25 % sobre el más rápido. `fetchBike` (route.ts) compara las
-  alternativas de OSRM (`alternatives=3`) y dos recorridos forzados por puntos de ciclovía cerca de la mitad
-  y de los tercios del viaje (`continue_straight=true`). Probado con viajes reales: forzar por ciclovías
-  cercanas a los extremos dio peor siempre. Limitación: si la ciclovía buena corre paralela a 2–3 cuadras y
-  ninguna alternativa la toma, no la encuentra. Capa `bike-lanes` (verde azulado #0d7f73 / #3fb8a8, carril
-  más fino) con interruptor en la leyenda (localStorage `ciclovias`).
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 

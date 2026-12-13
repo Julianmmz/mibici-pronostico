@@ -1,7 +1,6 @@
 import type { FeatureCollection } from 'geojson'
 import { rideMinutes, walkMinutes, type Point } from './trip'
 import { distanceMeters } from './logic'
-import { chooseRoute, laneMeters, nearestLanePoint, type LaneIndex } from './bikelanes'
 
 /**
  * Recorridos por calles para el planificador: a pie hasta la estación, en bici entre estaciones y a pie hasta
@@ -22,40 +21,22 @@ export interface Leg {
 
 const ENDPOINT = 'https://routing.openstreetmap.de'
 
-/**
- * Consulta OSRM por los puntos dados (salida, paradas intermedias, llegada). Con `alternatives` pide
- * hasta 3 recorridos distintos; con paradas, `continue_straight` evita que dé la vuelta en ellas.
- */
-export function routeUrl(profile: Profile, points: Point[], alternatives = false): string {
-  const coords = points.map((p) => `${round(p.lon)},${round(p.lat)}`).join(';')
-  const extra = `${alternatives ? '&alternatives=3' : ''}${points.length > 2 ? '&continue_straight=true' : ''}`
-  return `${ENDPOINT}/routed-${profile}/route/v1/driving/${coords}?overview=full&geometries=geojson${extra}`
+export function routeUrl(profile: Profile, from: Point, to: Point): string {
+  const coords = `${from.lon},${from.lat};${to.lon},${to.lat}`
+  return `${ENDPOINT}/routed-${profile}/route/v1/driving/${coords}?overview=full&geometries=geojson`
 }
-
-const round = (x: number) => Math.round(x * 1e6) / 1e6
 
 interface OsrmResponse {
   code?: string
   routes?: { distance: number; duration: number; geometry?: { coordinates?: [number, number][] } }[]
 }
 
-/** Todos los recorridos de la respuesta (el primero es el más rápido según OSRM). */
-export function parseRoutes(json: unknown, profile: Profile): Leg[] {
-  const r = json as OsrmResponse
-  if (r?.code !== 'Ok') return []
-  return (r.routes ?? [])
-    .filter((route) => route.geometry?.coordinates?.length)
-    .map((route) => ({
-      profile,
-      coordinates: route.geometry!.coordinates!,
-      meters: route.distance,
-      minutes: route.duration / 60,
-      routed: true,
-    }))
-}
-
 export function parseRoute(json: unknown, profile: Profile): Leg | null {
-  return parseRoutes(json, profile)[0] ?? null
+  const r = json as OsrmResponse
+  const route = r?.code === 'Ok' ? r.routes?.[0] : undefined
+  const coordinates = route?.geometry?.coordinates
+  if (!route || !coordinates?.length) return null
+  return { profile, coordinates, meters: route.distance, minutes: route.duration / 60, routed: true }
 }
 
 export function straightLeg(profile: Profile, from: Point, to: Point): Leg {
@@ -72,83 +53,20 @@ export function straightLeg(profile: Profile, from: Point, to: Point): Leg {
   }
 }
 
-const cache = new Map<string, Promise<Leg[]>>()
+const cache = new Map<string, Promise<Leg>>()
 
-/** Recorridos por calles ([] si falla); se cachean porque el plan se recalcula con cada actualización. */
-function fetchRoutes(profile: Profile, points: Point[], alternatives = false): Promise<Leg[]> {
-  const url = routeUrl(profile, points, alternatives)
-  let routes = cache.get(url)
-  if (!routes) {
-    routes = fetch(url)
+/** Un tramo por calles; se cachea porque el plan se recalcula con cada actualización del estado. */
+export function fetchLeg(profile: Profile, from: Point, to: Point): Promise<Leg> {
+  const url = routeUrl(profile, from, to)
+  let leg = cache.get(url)
+  if (!leg) {
+    leg = fetch(url)
       .then((res) => (res.ok ? res.json() : null))
-      .then((json) => parseRoutes(json, profile))
-      .catch(() => [])
-    cache.set(url, routes)
+      .then((json) => parseRoute(json, profile) ?? straightLeg(profile, from, to))
+      .catch(() => straightLeg(profile, from, to))
+    cache.set(url, leg)
   }
-  return routes
-}
-
-/** Un tramo por calles; si el servidor falla, la línea recta con el tiempo estimado. */
-export async function fetchLeg(profile: Profile, from: Point, to: Point): Promise<Leg> {
-  return (await fetchRoutes(profile, [from, to]))[0] ?? straightLeg(profile, from, to)
-}
-
-/** El tramo en bici elegido, y cuánto va por ciclovía comparado con el más rápido. */
-export interface BikeChoice {
-  leg: Leg
-  laneMeters: number
-  /** Minutos y metros de ciclovía del más rápido, para explicar la elección. */
-  fastestMinutes: number
-  fastestLaneMeters: number
-}
-
-/**
- * Puntos de ciclovía para forzar recorridos alternativos que pasen por ellas: el más cercano a la mitad
- * del viaje, y los más cercanos a 1/3 y 2/3. Solo si quedan cerca de la línea recta.
- */
-export function laneWaypoints(from: Point, to: Point, index: LaneIndex): Point[][] {
-  const along = (t: number): [number, number] => [
-    from.lon + (to.lon - from.lon) * t,
-    from.lat + (to.lat - from.lat) * t,
-  ]
-  const radius = Math.min(600, 0.3 * distanceMeters(from, to))
-  const snap = (t: number) => {
-    const q = nearestLanePoint(along(t), index, radius)
-    return q && { lon: q[0], lat: q[1] }
-  }
-  const options: Point[][] = []
-  const mid = snap(0.5)
-  if (mid) options.push([mid])
-  const [a, b] = [snap(1 / 3), snap(2 / 3)]
-  if (a && b) options.push([a, b])
-  return options
-}
-
-/**
- * Recorrido en bici entre estaciones. Sin ciclovías cargadas, el más rápido. Con ciclovías, compara las
- * alternativas de OSRM y los recorridos forzados por `laneWaypoints`, y elige con `chooseRoute`.
- */
-export async function fetchBike(from: Point, to: Point, index: LaneIndex | null): Promise<BikeChoice> {
-  const forced = index ? laneWaypoints(from, to, index) : []
-  const results = await Promise.all([
-    fetchRoutes('bike', [from, to], Boolean(index)),
-    ...forced.map((via) => fetchRoutes('bike', [from, ...via, to]).then((r) => r.slice(0, 1))),
-  ])
-  const legs = results.flat()
-  if (!legs.length) {
-    const leg = straightLeg('bike', from, to)
-    return { leg, laneMeters: 0, fastestMinutes: leg.minutes, fastestLaneMeters: 0 }
-  }
-  const lanes = legs.map((leg) => (index ? laneMeters(leg.coordinates, index) : 0))
-  const { chosen, fastest } = chooseRoute(
-    legs.map((leg, i) => ({ minutes: leg.minutes, laneMeters: lanes[i] })),
-  )
-  return {
-    leg: legs[chosen],
-    laneMeters: lanes[chosen],
-    fastestMinutes: legs[fastest].minutes,
-    fastestLaneMeters: lanes[fastest],
-  }
+  return leg
 }
 
 export function routeGeoJSON(legs: Leg[]): FeatureCollection {

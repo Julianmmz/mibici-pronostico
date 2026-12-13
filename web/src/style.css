@@ -19,7 +19,6 @@
   --ramp-3: #519ced;
   --ramp-4: #2370cd;
   --ramp-5: #0f4a96;
-  --lane: #0d7f73;
   font-family:
     system-ui,
     -apple-system,
@@ -51,7 +50,6 @@
   --ramp-3: #338ced;
   --ramp-4: #84b9f3;
   --ramp-5: #cce3fd;
-  --lane: #3fb8a8;
 }
 
 * {
@@ -708,42 +706,6 @@ main {
 
 .route-key.walk {
   border-top: 4px dotted var(--muted);
-}
-
-/* Ciclovías: interruptor en la leyenda y muestra de línea. */
-.lanes-toggle {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 0 0 10px;
-  border: 0;
-  border-left: 1px solid var(--line);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.lanes-toggle[aria-pressed='false'] {
-  color: var(--muted);
-  text-decoration: line-through;
-}
-
-.lanes-toggle[aria-pressed='false'] .lane-key {
-  opacity: 0.35;
-}
-
-.lane-key {
-  display: inline-block;
-  width: 16px;
-  height: 0;
-  margin-right: 6px;
-  border-top: 3px solid var(--lane);
-  border-radius: 2px;
-  vertical-align: middle;
-}
-
-.lanes-note {
-  font-size: 13px !important;
 }
 
 /* Celular: el panel se vuelve una hoja que sube desde abajo. */
