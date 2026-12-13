@@ -1,5 +1,5 @@
 import type { DayProfile, Holidays, Profiles, Station, StationStatus } from './data'
-import { bucketOf, dayTypeOf, distanceMeters } from './logic'
+import { bucketOf, dayTypeOf, distanceMeters, looksBroken } from './logic'
 
 /**
  * Planificador de viaje: de dónde salís y adónde vas → en qué estación conviene retirar y en cuál dejar.
@@ -145,7 +145,9 @@ function candidates(point: Point, need: Need, input: TripInput) {
   const all = input.stations
     .map((station) => ({ station, status: input.statuses.get(station.id) }))
     .filter((c): c is { station: Station; status: StationStatus } =>
-      Boolean(c.status && (need === 'bikes' ? c.status.renting : c.status.returning)),
+      Boolean(
+        c.status && (need === 'bikes' ? c.status.renting : c.status.returning) && !looksBroken(c.status),
+      ),
     )
     .map((c) => ({ ...c, meters: distanceMeters(point, c.station) }))
     .sort((a, b) => a.meters - b.meters)

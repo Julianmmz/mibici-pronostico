@@ -159,6 +159,31 @@ describe('planTrip', () => {
     expect(plan.dropoff.map((o) => o.station.id)).not.toContain(3)
   })
 
+  it('no manda a dejar la bici a una estación colgada (tiene bicis pero no presta)', () => {
+    // Como Corrientes y 9 de Julio el 12/12/2026: 15 bicis, 5 lugares, no presta, "recibe".
+    const stations = [station(1, -32.951), station(2, -32.953), station(3, -32.9301), station(4, -32.932)]
+    const statuses = new Map([
+      [1, status(8, 8)],
+      [2, status(8, 8)],
+      [3, status(15, 5, false, true)],
+      [4, status(8, 8)],
+    ])
+    const plan = planTrip(input({ stations, statuses }))
+    expect(plan.dropoff.map((o) => o.station.id)).not.toContain(3)
+    expect(plan.dropoff[0].station.id).toBe(4)
+  })
+
+  it('una estación vacía que no presta sigue sirviendo para dejar', () => {
+    const stations = [station(1, -32.951), station(3, -32.9301), station(4, -32.932)]
+    const statuses = new Map([
+      [1, status(8, 8)],
+      [3, status(0, 20, false, true)],
+      [4, status(8, 8)],
+    ])
+    const plan = planTrip(input({ stations, statuses }))
+    expect(plan.dropoff[0].station.id).toBe(3)
+  })
+
   it('si no hay estaciones a distancia caminable, ofrece las más cercanas igual', () => {
     const stations = [station(1, -32.97), station(2, -32.91)]
     const statuses = new Map(stations.map((s) => [s.id, status(5, 5)]))

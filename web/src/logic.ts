@@ -12,6 +12,15 @@ export function available(status: StationStatus, mode: Mode): number {
   return mode === 'retirar' ? status.bikes : status.docks
 }
 
+/**
+ * Estación que probablemente anda mal: tiene bicis pero no presta, o tiene lugar pero no recibe. Pasa cuando una
+ * estación se cuelga (p. ej. Corrientes y 9 de Julio el 12/12/2026: dejó de prestar con 15 bicis y no cambió
+ * más). Que diga que recibe no alcanza para mandar a alguien a dejar la bici ahí.
+ */
+export function looksBroken(status: StationStatus): boolean {
+  return (!status.renting && status.bikes > 0) || (!status.returning && status.docks > 0)
+}
+
 export function level(status: StationStatus | undefined, mode: Mode): Level {
   if (!status) return 'off'
   const working = mode === 'retirar' ? status.renting : status.returning

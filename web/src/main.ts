@@ -160,7 +160,9 @@ function geojson(): FeatureCollection {
     type: 'FeatureCollection',
     features: state.stations.map((s) => {
       const status = state.live?.stations.get(s.id)
-      const lvl = level(status, state.mode)
+      // Las estaciones del viaje se pintan según su papel: bicis donde retirás, lugares donde dejás.
+      const mode = tripRoles.get(s.id) ?? state.mode
+      const lvl = level(status, mode)
       return {
         type: 'Feature',
         id: s.id,
@@ -168,7 +170,7 @@ function geojson(): FeatureCollection {
         properties: {
           id: s.id,
           level: lvl,
-          label: status && lvl !== 'off' ? String(available(status, state.mode)) : '–',
+          label: status && lvl !== 'off' ? String(available(status, mode)) : '–',
         },
       }
     }),
@@ -513,6 +515,8 @@ type End = 'origin' | 'destination'
 
 const tripMarkers: Partial<Record<End, Marker>> = {}
 let tripMarked: number[] = []
+/** Papel de cada estación del viaje: dónde retirás y dónde dejás. */
+let tripRoles = new Map<number, Mode>()
 let tripPlan: TripPlan | null = null
 /** Recorrido dibujado: a pie, en bici, a pie. `routeKey` identifica para qué puntos y estaciones es. */
 let routeKey = ''
@@ -552,7 +556,7 @@ function startTrip() {
 function endTrip() {
   state.trip = { active: false, origin: null, destination: null }
   for (const kind of ['origin', 'destination'] as const) clearTripMarker(kind)
-  markTripStations([])
+  markTripStations(null)
   setRoute(null)
   $('#trip').setAttribute('aria-pressed', 'false')
   map.getCanvas().style.cursor = cursor()
@@ -628,11 +632,18 @@ function fitTrip() {
   )
 }
 
-function markTripStations(ids: number[]) {
+function markTripStations(plan: TripPlan | null) {
+  const pickup = plan?.pickup[0]?.station.id
+  const dropoff = plan?.dropoff[0]?.station.id
+  tripRoles = new Map()
+  if (dropoff !== undefined) tripRoles.set(dropoff, 'dejar')
+  if (pickup !== undefined) tripRoles.set(pickup, 'retirar') // si es la misma estación, manda el retiro
+  const ids = [...tripRoles.keys()]
   const layers = Boolean(map.getSource('stations'))
   if (layers) for (const id of tripMarked) map.setFeatureState({ source: 'stations', id }, { trip: false })
   tripMarked = ids
   if (layers) for (const id of ids) map.setFeatureState({ source: 'stations', id }, { trip: true })
+  refreshMap()
 }
 
 /** Pide el recorrido por calles del plan (si cambió) y lo dibuja; con `null` lo borra. */
@@ -700,7 +711,7 @@ function renderTrip() {
   tripPlan = null
 
   if (!origin || !destination) {
-    markTripStations([])
+    markTripStations(null)
     setRoute(null)
     panelBody.innerHTML = `${close}<h2>Planear viaje</h2>${endsBlock()}
       <p class="note">Te decimos en qué estación conviene retirar y en cuál vas a tener más chances de
@@ -720,7 +731,7 @@ function renderTrip() {
     tripPlan = plan
     setRoute(plan)
     panelBody.innerHTML = `${close}<h2>Tu viaje</h2>${endsBlock()}${tripResults(plan)}`
-    markTripStations([plan.pickup[0], plan.dropoff[0]].filter(Boolean).map((o) => o.station.id))
+    markTripStations(plan)
   }
 
   panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = endTrip
