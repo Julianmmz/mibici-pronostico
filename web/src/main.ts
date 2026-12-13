@@ -16,6 +16,7 @@ import { renderDayChart } from './chart'
 import { currentTheme, initTheme, type Theme } from './theme'
 import { currentHour, describeCode, formatHour, isRainy, rainAhead, type WeatherHour } from './weather'
 import {
+  loadBikeLanes,
   loadHolidays,
   loadLive,
   loadProfiles,
@@ -66,6 +67,10 @@ const RING: Record<Theme, { normal: string; selected: string }> = {
   light: { normal: '#ffffff', selected: '#191919' },
   dark: { normal: '#191919', selected: '#efefef' },
 }
+
+/** Ciclovías: verde azulado, distinto del azul del recorrido y del verde de "disponible". */
+const LANE_COLOR: Record<Theme, string> = { light: '#0d7f73', dark: '#3fb8a8' }
+let bikeLanes: FeatureCollection | null = null
 
 /** Recorrido del planificador: en bici, el azul de la serie; a pie, puntos en la tinta secundaria. */
 const ROUTE: Record<Theme, { bike: string; walk: string }> = {
@@ -181,6 +186,23 @@ function addLayers() {
   if (map.getSource('stations')) return
   const ring = RING[currentTheme()]
   const route = ROUTE[currentTheme()]
+  // Ciclovías primero: quedan debajo del recorrido y de las estaciones.
+  map.addSource('bike-lanes', {
+    type: 'geojson',
+    data: bikeLanes ?? { type: 'FeatureCollection', features: [] },
+  })
+  map.addLayer({
+    id: 'bike-lanes',
+    type: 'line',
+    source: 'bike-lanes',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: {
+      'line-color': LANE_COLOR[currentTheme()],
+      // Los carriles pintados, más finos que las ciclovías separadas y las sendas.
+      'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.2, 16, 3.5],
+      'line-opacity': ['match', ['get', 'tipo'], 'carril', 0.6, 0.95],
+    },
+  })
   map.addSource('trip-route', { type: 'geojson', data: routeGeoJSON(routeLegs ?? []) })
   map.addLayer({
     id: 'trip-bike-casing',
@@ -459,19 +481,19 @@ function setMode(mode: Mode) {
 
 function renderLegend() {
   const none = state.mode === 'retirar' ? 'Sin bicis' : 'Sin lugar'
-  $('#legend').innerHTML = (
+  const levels = (
     [
       ['ok', '5', 'Disponible'],
       ['low', '2', 'Quedan 1 o 2'],
       ['none', '0', none],
       ['off', '–', 'Fuera de servicio'],
     ] as [Level, string, string][]
+  ).map(
+    ([l, n, t]) =>
+      `<span><b class="dot${l === 'low' ? ' dark' : ''}" style="background:${LEVEL_COLOR[l]}">${n}</b>${t}</span>`,
   )
-    .map(
-      ([l, n, t]) =>
-        `<span><b class="dot${l === 'low' ? ' dark' : ''}" style="background:${LEVEL_COLOR[l]}">${n}</b>${t}</span>`,
-    )
-    .join('')
+  const lanes = `<span><i class="lane-key" aria-hidden="true"></i>Ciclovías</span>`
+  $('#legend').innerHTML = [...levels, lanes].join('')
 }
 
 async function refreshLive() {
@@ -911,6 +933,11 @@ async function start() {
   map.on('mouseenter', 'stations-circle', () => (map.getCanvas().style.cursor = 'pointer'))
   map.on('mouseleave', 'stations-circle', () => (map.getCanvas().style.cursor = cursor()))
   refreshMap() // si las capas ya estaban (el estilo cargó antes que los datos), ahora se llenan
+  // Las ciclovías llegan después de lo principal y no lo frenan; si faltan, el mapa sigue igual.
+  void loadBikeLanes().then((lanes) => {
+    bikeLanes = lanes
+    if (lanes) (map.getSource('bike-lanes') as GeoJSONSource | undefined)?.setData(lanes)
+  })
   if (state.trip.active) startTrip()
   else if (state.selected) select(state.selected)
 

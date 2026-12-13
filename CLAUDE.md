@@ -69,6 +69,13 @@ operador, Bike to Bike).
   fechas viejas con la API de archivo (tiene días de demora). **Desde este entorno de Claude Open-Meteo
   responde "límite diario superado"** (IP compartida): probar en Actions. Atribución CC BY 4.0 en el README.
   Para el modelo: a 15–60 min el clima actual ya se conoce, usar el historial en el momento del pronóstico.
+- `src/mibici/ciclovias.py`: ciclovías de OpenStreetMap con Overpass (`overpass-api.de`, rectángulo de
+  Rosario) a `data/ciclovias.geojson` (~1.300 tramos, ~220 km, ~200 KB; solo la propiedad `tipo` y líneas
+  simplificadas con Douglas-Peucker a 2 m): `ciclovia` (cycleway o track), `carril` (lane) o `senda`
+  (bicycle=designated en camino peatonal). El portal de la Municipalidad corta conexiones desde fuera de
+  Argentina, por eso OSM. Desde `derive`, si el archivo tiene más de 7 días; si Overpass responde vacío no
+  pisa. **Desde este entorno de Claude Overpass corta la conexión**: probar en Actions (derive.yml). BRouter
+  (perfil "safety") responde 403 a clientes externos: descartado.
 - `src/mibici/derive.py`: **el cron de GitHub no dispara en este repo** (cero corridas `schedule`), así que
   la recolección llama a `mibici.derive` después de cada observación: clima + perfiles + evaluación si
   tienen más de 55 min, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
@@ -111,6 +118,13 @@ operador, Bike to Bike).
   recorrido. Capas `trip-bike` (con borde) y `trip-walk` (puntos) debajo de las estaciones. Los dos hosts
   están permitidos en el entorno de Claude; en Playwright, servir sus respuestas con `page.route` + curl
   (no ignorar errores de certificado).
+- Ciclovías en la web: capa `bike-lanes` (verde azulado #0d7f73 / #3fb8a8, carriles pintados más
+  transparentes) debajo del recorrido y las estaciones, y un ítem fijo en la leyenda. El archivo se pide
+  después de los datos principales. **Se reintroduce de a un paso**: una versión que sumaba a la vez la
+  capa, un botón para ocultarla y recorridos que prefieren ciclovías (commit dcc737d, revertido en 72c799b)
+  hacía que en la compu de Julián la página se desplazara sola al cargar; no se pudo reproducir en
+  Playwright (varios tamaños y escalas de Windows). Próximos pasos, cada uno probado por Julián antes del
+  siguiente: botón para ocultar la capa, y después la elección de recorridos por ciclovía (código en dcc737d).
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 

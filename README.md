@@ -65,6 +65,9 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
 - Los estados no dependen solo del color: cada estación lleva su número y cada estado su etiqueta.
 - **Clima:** temperatura y estado del tiempo en la barra de arriba, con aviso si se viene lluvia en las
   próximas 6 horas ("🌧️ Lluvia desde las 22 h").
+- **Ciclovías:** la red de Rosario (ciclovías separadas, carriles pintados y sendas compartidas) dibujada
+  sobre el mapa. Sale de OpenStreetMap, porque el portal de datos abiertos de la Municipalidad no acepta
+  conexiones desde fuera del país, donde corre GitHub Actions. Se actualiza una vez por semana.
 - **Modo oscuro:** sigue la configuración del sistema y se puede forzar con el botón 🌙/☀️ (queda guardado).
 
 ## Pronóstico
@@ -95,6 +98,7 @@ modelo que venga después va a tener que ganarles a estos tres.
 | `data/derived/profiles.json`       | Día típico por estación (lo genera `mibici.profiles`).                |
 | `data/derived/evaluation.json`     | Evaluación de los métodos de pronóstico (lo genera `mibici.evaluate`). |
 | `data/feriados.csv`                | Feriados nacionales: fecha, tipo y nombre (lo genera `mibici.feriados`). |
+| `data/ciclovias.geojson`           | Ciclovías de Rosario de OpenStreetMap (lo genera `mibici.ciclovias`). |
 | `data/clima/AAAA-MM.csv`           | Clima de Rosario por hora (UTC), de Open-Meteo (lo genera `mibici.clima`). |
 | `data/derived/clima_pronostico.json` | Pronóstico del clima para las próximas horas.                       |
 
@@ -115,6 +119,7 @@ uv run python -m mibici.profiles   # recalcula data/derived/profiles.json
 uv run python -m mibici.feriados   # actualiza data/feriados.csv (año actual y siguiente)
 uv run python -m mibici.evaluate   # evalúa los métodos de pronóstico e imprime la tabla
 uv run python -m mibici.clima      # clima reciente y pronóstico (--desde/--hasta para completar historial)
+uv run python -m mibici.ciclovias  # ciclovías de OpenStreetMap
 uv run pytest                      # tests
 uv run ruff check . && uv run ruff format --check .
 ```

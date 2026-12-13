@@ -59,11 +59,13 @@ def test_kind(tags, expected):
 def test_parse_arma_geojson_compacto():
     result = ciclovias.parse(PAYLOAD, NOW)
     assert result["generatedAt"] == "2026-12-13T22:00:00Z"
-    assert [f["properties"]["osm"] for f in result["features"]] == [1, 2, 3]
-    oroño = result["features"][2]
-    assert oroño["properties"] == {"tipo": "ciclovia", "osm": 3, "nombre": "Ciclovía Oroño"}
-    assert oroño["geometry"]["coordinates"] == [[-60.65, -32.95], [-60.65, -32.94]]
-    assert [f["properties"]["tipo"] for f in result["features"]] == ["carril", "senda", "ciclovia"]
+    # Ordenadas por id de OSM y solo con el tipo.
+    assert [f["properties"] for f in result["features"]] == [
+        {"tipo": "carril"},
+        {"tipo": "senda"},
+        {"tipo": "ciclovia"},
+    ]
+    assert result["features"][2]["geometry"]["coordinates"] == [[-60.65, -32.95], [-60.65, -32.94]]
 
 
 def test_redondea_y_saca_puntos_repetidos():
@@ -96,3 +98,10 @@ def test_query_usa_el_rectangulo_de_rosario():
     q = ciclovias.query()
     assert "(-33.05,-60.8,-32.86,-60.58)" in q
     assert "out tags geom;" in q
+
+
+def test_simplify_saca_puntos_casi_alineados_y_conserva_las_esquinas():
+    line = [[-60.65, -32.95], [-60.65001, -32.945], [-60.65, -32.94], [-60.64, -32.94]]
+    # El segundo punto se aparta ~1 m de la recta: sobra. La esquina se queda.
+    assert ciclovias.simplify(line) == [[-60.65, -32.95], [-60.65, -32.94], [-60.64, -32.94]]
+    assert ciclovias.simplify(line[:2]) == line[:2]

@@ -2,6 +2,7 @@
  * Carga de datos. La web no lee el feed oficial (no tiene CORS): lee los archivos que el
  * recolector commitea en el repo, servidos por raw.githubusercontent.com (que sí permite CORS).
  */
+import type { FeatureCollection } from 'geojson'
 import type { WeatherHour } from './weather'
 
 export type DayType = 'habil' | 'sabado' | 'domingo'
@@ -153,6 +154,15 @@ export async function loadHolidays(): Promise<Holidays> {
 }
 
 /** Pronóstico del clima de las próximas horas (Open-Meteo), o null si no se pudo leer. */
+/** Ciclovías de OpenStreetMap (ver `mibici.ciclovias`); null si el archivo no está. */
+export async function loadBikeLanes(): Promise<FeatureCollection | null> {
+  try {
+    return (await (await get('ciclovias.geojson')).json()) as FeatureCollection
+  } catch {
+    return null
+  }
+}
+
 export async function loadWeather(): Promise<WeatherHour[] | null> {
   try {
     const json = (await (await get('derived/clima_pronostico.json')).json()) as {

@@ -17,6 +17,7 @@ Uso: python -m mibici.ciclovias [--datos carpeta]
 from __future__ import annotations
 
 import json
+import math
 import sys
 import urllib.parse
 import urllib.request
@@ -30,6 +31,10 @@ BBOX = (-33.05, -60.80, -32.86, -60.58)
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
 SIDES = ("cycleway", "cycleway:both", "cycleway:left", "cycleway:right")
+# Metros por grado cerca de Rosario, para simplificar las líneas.
+M_LAT = 110_900
+M_LON = 93_400
+TOLERANCE = 2.0  # metros: menos que el ancho de una calle
 
 
 def query(bbox: tuple[float, float, float, float] = BBOX) -> str:
@@ -62,8 +67,35 @@ def kind(tags: dict[str, str]) -> str | None:
     return None
 
 
+def _offset(p: list[float], a: list[float], b: list[float]) -> float:
+    """Distancia en metros de p al tramo a-b (proyección plana local)."""
+    ax, ay = (a[0] - p[0]) * M_LON, (a[1] - p[1]) * M_LAT
+    bx, by = (b[0] - p[0]) * M_LON, (b[1] - p[1]) * M_LAT
+    dx, dy = bx - ax, by - ay
+    length = dx * dx + dy * dy
+    t = 0.0 if length == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / length))
+    return math.hypot(ax + t * dx, ay + t * dy)
+
+
+def simplify(coords: list[list[float]], tolerance: float = TOLERANCE) -> list[list[float]]:
+    """Douglas-Peucker: saca los puntos que se apartan menos de `tolerance` metros de la línea."""
+    if len(coords) < 3:
+        return coords
+    index, worst = 0, 0.0
+    for i in range(1, len(coords) - 1):
+        d = _offset(coords[i], coords[0], coords[-1])
+        if d > worst:
+            index, worst = i, d
+    if worst <= tolerance:
+        return [coords[0], coords[-1]]
+    return simplify(coords[: index + 1], tolerance)[:-1] + simplify(coords[index:], tolerance)
+
+
 def parse(payload: dict, now: datetime) -> dict:
-    """Convierte la respuesta de Overpass (`out tags geom`) en un FeatureCollection compacto."""
+    """Convierte la respuesta de Overpass (`out tags geom`) en un FeatureCollection compacto.
+
+    Solo guarda lo que usa la web (el tipo y la línea simplificada), para que el archivo pese poco.
+    """
     features = []
     for element in payload.get("elements", []):
         if element.get("type") != "way":
@@ -76,22 +108,21 @@ def parse(payload: dict, now: datetime) -> dict:
         coords = [c for i, c in enumerate(coords) if i == 0 or c != coords[i - 1]]
         if tipo is None or len(coords) < 2:
             continue
-        properties = {"tipo": tipo, "osm": element["id"]}
-        if name := element.get("tags", {}).get("name"):
-            properties["nombre"] = name
         features.append(
-            {
-                "type": "Feature",
-                "properties": properties,
-                "geometry": {"type": "LineString", "coordinates": coords},
-            }
+            (
+                element["id"],  # para que el orden sea estable entre descargas
+                {
+                    "type": "Feature",
+                    "properties": {"tipo": tipo},
+                    "geometry": {"type": "LineString", "coordinates": simplify(coords)},
+                },
+            )
         )
-    features.sort(key=lambda f: f["properties"]["osm"])
     return {
         "type": "FeatureCollection",
         "generatedAt": now.astimezone(UTC).strftime(STAMP),
         "source": "© OpenStreetMap contributors (ODbL), vía Overpass API",
-        "features": features,
+        "features": [feature for _, feature in sorted(features, key=lambda f: f[0])],
     }
 
 

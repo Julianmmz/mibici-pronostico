@@ -19,6 +19,7 @@
   --ramp-3: #519ced;
   --ramp-4: #2370cd;
   --ramp-5: #0f4a96;
+  --lane: #0d7f73;
   font-family:
     system-ui,
     -apple-system,
@@ -50,6 +51,7 @@
   --ramp-3: #338ced;
   --ramp-4: #84b9f3;
   --ramp-5: #cce3fd;
+  --lane: #3fb8a8;
 }
 
 * {
@@ -706,6 +708,17 @@ main {
 
 .route-key.walk {
   border-top: 4px dotted var(--muted);
+}
+
+/* Muestra de la línea de ciclovías en la leyenda. */
+.lane-key {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  margin-right: 6px;
+  border-top: 3px solid var(--lane);
+  border-radius: 2px;
+  vertical-align: middle;
 }
 
 /* Celular: el panel se vuelve una hoja que sube desde abajo. */
