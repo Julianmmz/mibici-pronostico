@@ -71,6 +71,25 @@ const RING: Record<Theme, { normal: string; selected: string }> = {
 /** Ciclovías: verde azulado, distinto del azul del recorrido y del verde de "disponible". */
 const LANE_COLOR: Record<Theme, string> = { light: '#0d7f73', dark: '#3fb8a8' }
 let bikeLanes: FeatureCollection | null = null
+/** Si se ven las ciclovías; la elección queda guardada. */
+let showLanes = readPref('ciclovias') !== 'no'
+
+/** localStorage puede no estar disponible (por ejemplo, en algunas ventanas privadas). */
+function readPref(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writePref(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // sin localStorage, la elección dura hasta recargar
+  }
+}
 
 /** Recorrido del planificador: en bici, el azul de la serie; a pie, puntos en la tinta secundaria. */
 const ROUTE: Record<Theme, { bike: string; walk: string }> = {
@@ -195,7 +214,7 @@ function addLayers() {
     id: 'bike-lanes',
     type: 'line',
     source: 'bike-lanes',
-    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    layout: { 'line-join': 'round', 'line-cap': 'round', visibility: showLanes ? 'visible' : 'none' },
     paint: {
       'line-color': LANE_COLOR[currentTheme()],
       // Los carriles pintados, más finos que las ciclovías separadas y las sendas.
@@ -492,8 +511,19 @@ function renderLegend() {
     ([l, n, t]) =>
       `<span><b class="dot${l === 'low' ? ' dark' : ''}" style="background:${LEVEL_COLOR[l]}">${n}</b>${t}</span>`,
   )
-  const lanes = `<span><i class="lane-key" aria-hidden="true"></i>Ciclovías</span>`
+  const label = showLanes ? 'Ocultar ciclovías' : 'Mostrar ciclovías'
+  const lanes = `<button class="lanes-toggle" aria-pressed="${showLanes}" title="${label}">
+    <i class="lane-key" aria-hidden="true"></i>Ciclovías</button>`
   $('#legend').innerHTML = [...levels, lanes].join('')
+  $('#legend').querySelector<HTMLButtonElement>('.lanes-toggle')!.onclick = toggleLanes
+}
+
+function toggleLanes() {
+  showLanes = !showLanes
+  writePref('ciclovias', showLanes ? 'si' : 'no')
+  if (map.getLayer('bike-lanes'))
+    map.setLayoutProperty('bike-lanes', 'visibility', showLanes ? 'visible' : 'none')
+  renderLegend()
 }
 
 async function refreshLive() {

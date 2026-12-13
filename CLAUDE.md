@@ -119,12 +119,15 @@ operador, Bike to Bike).
   están permitidos en el entorno de Claude; en Playwright, servir sus respuestas con `page.route` + curl
   (no ignorar errores de certificado).
 - Ciclovías en la web: capa `bike-lanes` (verde azulado #0d7f73 / #3fb8a8, carriles pintados más
-  transparentes) debajo del recorrido y las estaciones, y un ítem fijo en la leyenda. El archivo se pide
+  transparentes) debajo del recorrido y las estaciones. En la leyenda, un botón "Ciclovías" la muestra u
+  oculta (`visibility` de la capa; elección en localStorage `ciclovias`, que se respeta al cambiar de tema
+  porque `addLayers` la lee). El archivo se pide
   después de los datos principales. **Se reintroduce de a un paso**: una versión que sumaba a la vez la
   capa, un botón para ocultarla y recorridos que prefieren ciclovías (commit dcc737d, revertido en 72c799b)
   hacía que en la compu de Julián la página se desplazara sola al cargar; no se pudo reproducir en
   Playwright (varios tamaños y escalas de Windows). Próximos pasos, cada uno probado por Julián antes del
-  siguiente: botón para ocultar la capa, y después la elección de recorridos por ciclovía (código en dcc737d).
+  siguiente: botón para ocultar la capa (hecho), y después la elección de recorridos por ciclovía (código
+  en dcc737d).
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 

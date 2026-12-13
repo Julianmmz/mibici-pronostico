@@ -710,6 +710,27 @@ main {
   border-top: 4px dotted var(--muted);
 }
 
+/* Interruptor de ciclovías en la leyenda: tachado y atenuado cuando están ocultas. */
+.lanes-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lanes-toggle[aria-pressed='false'] {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.lanes-toggle[aria-pressed='false'] .lane-key {
+  opacity: 0.35;
+}
+
 /* Muestra de la línea de ciclovías en la leyenda. */
 .lane-key {
   display: inline-block;

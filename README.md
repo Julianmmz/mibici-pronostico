@@ -66,7 +66,8 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
 - **Clima:** temperatura y estado del tiempo en la barra de arriba, con aviso si se viene lluvia en las
   próximas 6 horas ("🌧️ Lluvia desde las 22 h").
 - **Ciclovías:** la red de Rosario (ciclovías separadas, carriles pintados y sendas compartidas) dibujada
-  sobre el mapa. Sale de OpenStreetMap, porque el portal de datos abiertos de la Municipalidad no acepta
+  sobre el mapa, con un botón en la leyenda para mostrarlas u ocultarlas (queda guardado). Sale de
+  OpenStreetMap, porque el portal de datos abiertos de la Municipalidad no acepta
   conexiones desde fuera del país, donde corre GitHub Actions. Se actualiza una vez por semana.
 - **Modo oscuro:** sigue la configuración del sistema y se puede forzar con el botón 🌙/☀️ (queda guardado).
 
