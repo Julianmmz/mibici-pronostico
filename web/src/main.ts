@@ -41,7 +41,8 @@ import {
   type Mode,
 } from './logic'
 import { searchPlaces, type Place } from './geocode'
-import { fetchLeg, routeGeoJSON, type Leg } from './route'
+import { fetchBike, fetchLeg, routeGeoJSON, type BikeChoice, type Leg } from './route'
+import { buildIndex, type BikeLanes, type LaneIndex } from './bikelanes'
 import {
   formatClock,
   formatPoint,
@@ -71,6 +72,8 @@ const RING: Record<Theme, { normal: string; selected: string }> = {
 /** Ciclovías: verde azulado, distinto del azul del recorrido y del verde de "disponible". */
 const LANE_COLOR: Record<Theme, string> = { light: '#0d7f73', dark: '#3fb8a8' }
 let bikeLanes: FeatureCollection | null = null
+/** Índice de las ciclovías para medir cuánto de un recorrido va por ellas (null hasta que cargan). */
+let laneIndex: LaneIndex | null = null
 /** Si se ven las ciclovías; la elección queda guardada. */
 let showLanes = readPref('ciclovias') !== 'no'
 
@@ -573,6 +576,8 @@ let tripPlan: TripPlan | null = null
 /** Recorrido dibujado: a pie, en bici, a pie. `routeKey` identifica para qué puntos y estaciones es. */
 let routeKey = ''
 let routeLegs: Leg[] | null = null
+/** El tramo en bici elegido y cuánto va por ciclovía. */
+let bikeChoice: BikeChoice | null = null
 let lastSearch = 0
 
 const END_TEXT: Record<End, { ask: string; set: string; letter: string }> = {
@@ -705,6 +710,7 @@ function setRoute(plan: TripPlan | null) {
   if (!origin || !destination || !p || !d) {
     routeKey = ''
     routeLegs = null
+    bikeChoice = null
     ;(map.getSource('trip-route') as GeoJSONSource | undefined)?.setData(routeGeoJSON([]))
     return
   }
@@ -712,18 +718,22 @@ function setRoute(plan: TripPlan | null) {
   if (key === routeKey) return
   routeKey = key
   routeLegs = null
+  bikeChoice = null
   ;(map.getSource('trip-route') as GeoJSONSource | undefined)?.setData(routeGeoJSON([]))
   Promise.all([
     fetchLeg('foot', origin, p.station),
-    fetchLeg('bike', p.station, d.station),
+    fetchBike(p.station, d.station, laneIndex),
     fetchLeg('foot', d.station, destination),
-  ]).then((legs) => {
+  ]).then(([walkIn, bike, walkOut]) => {
     if (routeKey !== key) return // mientras tanto cambió el viaje
+    const legs = [walkIn, bike.leg, walkOut]
     routeLegs = legs
+    bikeChoice = bike
     ;(map.getSource('trip-route') as GeoJSONSource | undefined)?.setData(routeGeoJSON(legs))
-    // Vuelve a dibujar el panel con los tiempos por calles, sin perder el desplazamiento.
+    // Vuelve a dibujar el panel con los tiempos por calles, sin perder el desplazamiento. Usa el plan que
+    // ya está (no lo recalcula), así la llegada del recorrido nunca dispara otro pedido.
     const scroll = panel.scrollTop
-    renderTrip()
+    renderTrip(true)
     panel.scrollTop = scroll
   })
 }
@@ -756,10 +766,12 @@ function endsBlock(): string {
     .join('')}</ol>`
 }
 
-function renderTrip() {
+/** `reuse`: dibujar con el plan ya calculado (cuando llega el recorrido), sin recalcularlo. */
+function renderTrip(reuse = false) {
   panel.classList.add('open')
   const { origin, destination } = state.trip
   const close = `<button class="close" aria-label="Salir del planificador">×</button>`
+  const previous = tripPlan
   tripPlan = null
 
   if (!origin || !destination) {
@@ -771,17 +783,20 @@ function renderTrip() {
   } else if (!state.live) {
     panelBody.innerHTML = `${close}<h2>Tu viaje</h2>${endsBlock()}<p class="muted">Cargando el estado de las estaciones…</p>`
   } else {
-    const plan = planTrip({
-      origin,
-      destination,
-      stations: state.stations,
-      statuses: state.live.stations,
-      profiles: state.profiles,
-      holidays: state.holidays,
-      now: new Date(),
-    })
+    const plan =
+      reuse && previous
+        ? previous
+        : planTrip({
+            origin,
+            destination,
+            stations: state.stations,
+            statuses: state.live.stations,
+            profiles: state.profiles,
+            holidays: state.holidays,
+            now: new Date(),
+          })
     tripPlan = plan
-    setRoute(plan)
+    if (!reuse) setRoute(plan)
     panelBody.innerHTML = `${close}<h2>Tu viaje</h2>${endsBlock()}${tripResults(plan)}`
     markTripStations(plan)
   }
@@ -871,12 +886,32 @@ function tripResults(plan: TripPlan): string {
   return `
     <p class="trip-total">Unos <strong>${Math.max(1, Math.round(total))} min</strong> puerta a puerta
       <span class="muted">(${Math.round(walkMin)} caminando y ${Math.max(1, Math.round(rideMin))} en bici${km})</span>.</p>
+    ${lanesNote()}
     ${walkInstead}
     <h3>Dónde retirar</h3>
     <ol class="options">${plan.pickup.map((o, i) => optionItem(o, 'retirar', i, legs?.[0])).join('')}</ol>
     <h3>Dónde dejarla</h3>
     <ol class="options">${plan.dropoff.map((o, i) => optionItem(o, 'dejar', i, legs?.[2])).join('')}</ol>
     ${tripFooter()}`
+}
+
+/** Cuánto del tramo en bici va por ciclovía y, si se eligió un rodeo, por qué. */
+function lanesNote(): string {
+  const choice = bikeChoice
+  if (!choice || !choice.leg.routed || !laneIndex) return ''
+  if (choice.laneMeters < 100)
+    return `<p class="lanes-note muted">El tramo en bici casi no tiene ciclovía.</p>`
+  const share = Math.round((100 * choice.laneMeters) / choice.leg.meters)
+  const extra = Math.round(choice.leg.minutes - choice.fastestMinutes)
+  const gain = choice.laneMeters - choice.fastestLaneMeters
+  const detour =
+    gain >= 100
+      ? ` Elegimos un camino ${extra >= 1 ? `${extra} min más largo` : 'casi igual de rápido'} que el más directo,
+        con ${formatDistance(gain)} más de ciclovía.`
+      : ''
+  return `<p class="lanes-note"><i class="lane-key" aria-hidden="true"></i><strong>${formatDistance(
+    choice.laneMeters,
+  )}</strong> por ciclovía (${share} % del tramo en bici).${detour}</p>`
 }
 
 function tripFooter(): string {
@@ -966,7 +1001,14 @@ async function start() {
   // Las ciclovías llegan después de lo principal y no lo frenan; si faltan, el mapa sigue igual.
   void loadBikeLanes().then((lanes) => {
     bikeLanes = lanes
-    if (lanes) (map.getSource('bike-lanes') as GeoJSONSource | undefined)?.setData(lanes)
+    if (!lanes) return
+    laneIndex = buildIndex(lanes as BikeLanes)
+    ;(map.getSource('bike-lanes') as GeoJSONSource | undefined)?.setData(lanes)
+    // Un viaje que ya tenía recorrido se vuelve a pedir una vez, ahora prefiriendo ciclovías.
+    if (state.trip.active && routeKey) {
+      routeKey = ''
+      setRoute(tripPlan)
+    }
   })
   if (state.trip.active) startTrip()
   else if (state.selected) select(state.selected)

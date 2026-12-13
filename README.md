@@ -69,6 +69,11 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
   sobre el mapa, con un botón en la leyenda para mostrarlas u ocultarlas (queda guardado). Sale de
   OpenStreetMap, porque el portal de datos abiertos de la Municipalidad no acepta
   conexiones desde fuera del país, donde corre GitHub Actions. Se actualiza una vez por semana.
+- **Recorridos por ciclovía cuando vale la pena:** el planificador compara el recorrido más rápido con las
+  alternativas del servidor de recorridos y con caminos forzados a pasar por la ciclovía más cercana, mide
+  cuánto de cada uno va por ciclovía y elige el que minimiza *minutos − 2 × km por ciclovía*, sin pasarse
+  de un 25 % más de tiempo que el más rápido. O sea: acepta pedalear 2 minutos más por cada km extra de
+  ciclovía. El panel dice cuánto va por ciclovía y, si eligió un rodeo, cuánto más tarda.
 - **Modo oscuro:** sigue la configuración del sistema y se puede forzar con el botón 🌙/☀️ (queda guardado).
 
 ## Pronóstico
@@ -145,6 +150,7 @@ npm run build
 - [x] Modo oscuro.
 - [x] Planificador de viaje: dónde retirar y dónde dejar según origen y destino.
 - [x] Búsqueda por dirección y recorrido por calles en el planificador.
+- [x] Ciclovías en el mapa y recorridos que las prefieren cuando vale la pena.
 - [ ] Pronóstico en el mapa.
 - [ ] Alertas: "avisame si mi estación se está quedando sin bicis".
 

@@ -731,6 +731,10 @@ main {
   opacity: 0.35;
 }
 
+.lanes-note {
+  font-size: 13px !important;
+}
+
 /* Muestra de la línea de ciclovías en la leyenda. */
 .lane-key {
   display: inline-block;

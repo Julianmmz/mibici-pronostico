@@ -126,8 +126,16 @@ operador, Bike to Bike).
   capa, un botón para ocultarla y recorridos que prefieren ciclovías (commit dcc737d, revertido en 72c799b)
   hacía que en la compu de Julián la página se desplazara sola al cargar; no se pudo reproducir en
   Playwright (varios tamaños y escalas de Windows). Próximos pasos, cada uno probado por Julián antes del
-  siguiente: botón para ocultar la capa (hecho), y después la elección de recorridos por ciclovía (código
-  en dcc737d).
+  siguiente: botón para ocultar la capa (hecho) y elección de recorridos por ciclovía (hecho).
+- Recorridos por ciclovía: `src/bikelanes.ts` (lógica pura con tests): grilla de ~200 m de tramos,
+  `laneMeters` (muestras cada 10 m a ≤15 m de una ciclovía), `nearestLanePoint` y `chooseRoute` (minimiza
+  minutos − 2 × km por ciclovía, tope 25 % sobre el más rápido). `fetchBike` (route.ts) compara las
+  alternativas de OSRM (`alternatives=3`) con dos recorridos forzados por puntos de ciclovía cerca de la
+  mitad y de los tercios (`continue_straight=true`); forzar cerca de los extremos dio peor en viajes reales.
+  Limitación: una ciclovía paralela a 2–3 cuadras que ninguna alternativa toma no se encuentra. Cuando llega
+  el recorrido, `renderTrip(true)` redibuja con el plan ya calculado (no recalcula ni vuelve a pedir); al
+  cargar las ciclovías, un viaje ya armado pide su recorrido una sola vez más. Probado: el panel se dibuja 3
+  veces al cargar y después queda quieto; 6 pedidos de recorrido por viaje.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 
