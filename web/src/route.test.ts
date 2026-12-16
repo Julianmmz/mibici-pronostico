@@ -37,11 +37,13 @@ describe('parseRoute', () => {
         },
       ],
     }
-    const leg = parseRoute(json, 'bike')!
+    const leg = parseRoute(json, 'foot')!
     expect(leg.meters).toBe(1922.7)
     expect(leg.minutes).toBeCloseTo(9.23, 2)
     expect(leg.coordinates).toHaveLength(2)
     expect(leg.routed).toBe(true)
+    // En bici no se usa la duración de OSRM: distancia a 15 km/h (250 m por minuto).
+    expect(parseRoute(json, 'bike')!.minutes).toBeCloseTo(7.69, 2)
   })
 
   it('devuelve null si el servidor no encontró recorrido', () => {

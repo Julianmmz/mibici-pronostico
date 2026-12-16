@@ -139,7 +139,10 @@ operador, Bike to Bike).
 - Direcciones: `src/geocode.ts` (Nominatim, limitado al rectángulo de Rosario; solo al enviar y como mucho
   1 por segundo, por la política del servidor público: nada de autocompletar). Recorridos: `src/route.ts`
   (OSRM de FOSSGIS, `routing.openstreetmap.de/routed-foot|routed-bike`; cacheado por URL; si falla, línea
-  recta con el tiempo estimado). Se piden 3 tramos (a pie, bici, a pie) cuando cambian A, B o las
+  recta con el tiempo estimado). **En bici el tiempo es la distancia del recorrido a 15 km/h** (`legMinutes`), no
+  la duración de OSRM: en 10 viajes entre estaciones OSRM daba ~13 km/h (151 min) y Google Maps ~17 km/h (131
+  min); 15 km/h da 141. A pie se usa la duración de OSRM. Recalibrar con viajes reales (el portal de datos de
+  la Municipalidad estaba caído y bloquea el exterior; Julián tampoco pudo abrirlo). Se piden 3 tramos (a pie, bici, a pie) cuando cambian A, B o las
   estaciones recomendadas (`routeKey`); los tiempos del resumen y de las recomendadas pasan a ser los del
   recorrido. Capas `trip-bike` (con borde) y `trip-walk` (puntos) debajo de las estaciones. Los dos hosts
   están permitidos en el entorno de Claude; en Playwright, servir sus respuestas con `page.route` + curl

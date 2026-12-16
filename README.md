@@ -59,7 +59,9 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
   de ahí. Direcciones con [Nominatim](https://nominatim.org) (se busca al enviar, como pide su política de
   uso) y recorridos con los perfiles de bici y peatón de [FOSSGIS](https://routing.openstreetmap.de), ambos
   sobre datos de OpenStreetMap. Si el servidor de recorridos falla, se dibuja la línea recta con el tiempo
-  estimado. Nominatim encuentra bien lugares ("Monumento a la Bandera") y direcciones cargadas en OSM; muchas
+  estimado. El tiempo en bici es la distancia del recorrido a 15 km/h: comparado con Google Maps en 10
+  viajes, el servidor de recorridos daba tiempos más largos (~13 km/h) y Google más cortos (~17 km/h).
+  Nominatim encuentra bien lugares ("Monumento a la Bandera") y direcciones cargadas en OSM; muchas
   alturas de Rosario no lo están, y las esquinas ("Oroño y Rioja") no las encuentra.
 - **Actividad:** cuántas bicis hay en la calle ahora (≈ flota − bicis en estaciones), un día típico de
   bicis en la calle con el pico marcado, préstamos por día y las estaciones que más prestan y reciben (cada

@@ -1,5 +1,5 @@
 import type { FeatureCollection } from 'geojson'
-import { rideMinutes, walkMinutes, type Point } from './trip'
+import { BIKE_METERS_PER_MINUTE, rideMinutes, walkMinutes, type Point } from './trip'
 import { distanceMeters } from './logic'
 import { chooseRoute, laneMeters, nearestLanePoint, type LaneIndex } from './bikelanes'
 
@@ -39,6 +39,15 @@ interface OsrmResponse {
   routes?: { distance: number; duration: number; geometry?: { coordinates?: [number, number][] } }[]
 }
 
+/**
+ * Minutos de un tramo por calles. A pie, los de OSRM. En bici, la distancia a 15 km/h: OSRM suma mucho por
+ * semáforos y giros (~13 km/h en Rosario) y Google Maps calcula ~17 km/h; en 10 viajes de prueba 15 km/h
+ * quedó en el medio (141 min contra 151 de OSRM y 131 de Google). Recalibrar si aparecen viajes reales.
+ */
+export function legMinutes(profile: Profile, meters: number, osrmSeconds: number): number {
+  return profile === 'bike' ? meters / BIKE_METERS_PER_MINUTE : osrmSeconds / 60
+}
+
 /** Todos los recorridos de la respuesta (el primero es el más rápido según OSRM). */
 export function parseRoutes(json: unknown, profile: Profile): Leg[] {
   const r = json as OsrmResponse
@@ -49,7 +58,7 @@ export function parseRoutes(json: unknown, profile: Profile): Leg[] {
       profile,
       coordinates: route.geometry!.coordinates!,
       meters: route.distance,
-      minutes: route.duration / 60,
+      minutes: legMinutes(profile, route.distance, route.duration),
       routed: true,
     }))
 }
