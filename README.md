@@ -123,6 +123,24 @@ medio en bicis de 0,59 contra 0,50 a 15 minutos y de 1,31 contra 1,29 a 60), y l
 la mejor para anticipar estaciones vacías. Es lo esperable con tan pocos días; la evaluación se repite
 cada día con más historial.
 
+### Dónde faltan ciclovías
+
+No hay datos públicos de viajes, así que `mibici.corredores` los estima para señalar calles candidatas a
+tener ciclovía:
+
+1. **Viajes entre estaciones** con un modelo de gravedad: lo que presta cada estación por día se reparte
+   entre las demás según cuánto reciben y cuán lejos están (más cerca, más viajes; distancia típica de
+   2 km, y se prueba con 1,2 y 3 km para ver si el resultado se sostiene).
+2. **Recorrido** de cada viaje por el camino más corto en bici sobre las calles de OpenStreetMap
+   (`data/calles.json`), respetando las manos y con las cuadras con ciclovía un 20 % "más cortas". Una
+   ciclovía dibujada aparte (cantero central, vereda) cubre la calle de al lado.
+3. **Corredores**: las cuadras seguidas de una misma calle sin ciclovía por donde pasan más viajes,
+   ordenadas por kilómetros por día. Las dos manos de un bulevar cuentan como un corredor.
+
+Con la primera semana de datos: ~2.700 viajes por día y dos tercios de los kilómetros ya irían por
+ciclovía. Encabezan Bulevar Oroño al norte de Pellegrini (sin ciclovía cargada en OpenStreetMap), Córdoba
+entre Avellaneda y Paraguay y la Avenida Belgrano. Es una estimación del camino más corto, no un conteo.
+
 ## Datos
 
 | Archivo                            | Contenido                                                             |
@@ -132,6 +150,8 @@ cada día con más historial.
 | `data/state.json`                  | Último estado conocido, para detectar cambios.                        |
 | `data/derived/profiles.json`       | Día típico por estación (lo genera `mibici.profiles`).                |
 | `data/derived/activity.json`       | Actividad de los últimos 7 días: préstamos y devoluciones por estación, bicis en la calle por franja (lo genera `mibici.activity`). |
+| `data/derived/corredores.json`     | Corredores sin ciclovía con más viajes estimados (lo genera `mibici.corredores`). |
+| `data/calles.json`                 | Calles ciclables de OpenStreetMap como grafo (lo genera `mibici.calles`). |
 | `data/derived/model.json`          | Modelo (árboles) y su evaluación contra los métodos de referencia (lo genera `mibici.train`). |
 | `data/derived/forecast.json`       | Pronóstico de cada estación a 15, 30 y 60 minutos (lo genera `mibici.model`). |
 | `data/derived/evaluation.json`     | Evaluación de los métodos de pronóstico (lo genera `mibici.evaluate`). |
@@ -159,6 +179,7 @@ uv run python -m mibici.evaluate   # evalúa los métodos de pronóstico e impri
 uv run python -m mibici.clima      # clima reciente y pronóstico (--desde/--hasta para completar historial)
 uv run python -m mibici.ciclovias  # ciclovías de OpenStreetMap
 uv run python -m mibici.activity   # actividad estimada de los últimos 7 días
+uv run python -m mibici.corredores # dónde faltan ciclovías (necesita calles.json y activity.json)
 uv run --group modelo python -m mibici.train  # entrena y evalúa el modelo (necesita LightGBM)
 uv run python -m mibici.model      # pronóstico desde la última observación
 uv run pytest                      # tests
@@ -187,6 +208,8 @@ npm run build
 - [x] Planificador de viaje: dónde retirar y dónde dejar según origen y destino.
 - [x] Búsqueda por dirección y recorrido por calles en el planificador.
 - [x] Ciclovías en el mapa y recorridos que las prefieren cuando vale la pena.
+- [x] Análisis de dónde faltan ciclovías (viajes estimados).
+- [ ] Corredores sin ciclovía en el mapa.
 - [ ] Pronóstico en el mapa.
 - [ ] Alertas: "avisame si mi estación se está quedando sin bicis".
 

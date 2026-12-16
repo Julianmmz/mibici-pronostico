@@ -78,8 +78,17 @@ operador, Bike to Bike).
   (perfil "safety") responde 403 a clientes externos: descartado.
 - `src/mibici/calles.py`: red de calles ciclables de OSM (Overpass, rectángulo de las estaciones + ~1,5 km)
   como grafo compacto en `data/calles.json` (esquinas, cuadras con metros, sentido para bici, tipo de
-  ciclovía reutilizando `ciclovias.kind`, nombre y puntos intermedios). Desde `derive` una vez por mes. Base
-  del análisis "dónde faltan ciclovías" (en curso).
+  ciclovía reutilizando `ciclovias.kind`, nombre y puntos intermedios). Desde `derive` una vez por mes
+  (~15.000 esquinas, ~25.000 cuadras, 1,3 MB).
+- `src/mibici/corredores.py`: "dónde faltan ciclovías". Modelo de gravedad con préstamos/devoluciones de
+  `activity.json` (L = 2 km; se prueba 1,2 y 3 km y `robust` dice si el corredor sigue arriba), Dijkstra
+  por origen sobre `calles.json` (manos únicas, ciclovía cuesta 0,8 del largo), flujo por cuadra y
+  corredores = componentes de cuadras de la misma calle sin ciclovía con ≥5 % del flujo máximo y ≥300 m,
+  ordenados por km/día. `Graph.lane` cuenta como ciclovía una paralela dibujada aparte a ≤30 m y ±25°
+  (en OSM las de bulevar son otra línea); las dos manos de un bulevar (esquinas a ≤60 m) son un corredor.
+  ~5 s; desde `derive` una vez por día. Salida `data/derived/corredores.json` (~20 KB, top 15 con
+  geometría). Primer resultado: ~2.700 viajes/día, 67 % de los km por ciclovía; arriba Oroño al norte de
+  Pellegrini (en OSM la bicisenda llega solo hasta Pellegrini: confirmar con Julián), Córdoba, Belgrano.
 - `src/mibici/activity.py`: actividad estimada (el feed no tiene viajes ni ids de bicis). Entre fotos
   seguidas (≤10 min) el cambio de bicis por estación (habilitadas + fuera de servicio, así una bici que se
   rompe no cuenta como préstamo) da préstamos y devoluciones; un cambio de 6 o más es reposición con camión
@@ -108,7 +117,7 @@ operador, Bike to Bike).
   como variable, mostrarlo en la web donde `useful`.
 - `src/mibici/derive.py`: **el cron de GitHub no dispara en este repo** (cero corridas `schedule`), así que
   la recolección llama a `mibici.derive` después de cada observación: clima + perfiles + actividad +
-  evaluación si tienen más de 55 min, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
+  evaluación si tienen más de 55 min, corredores una vez por día, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
   `.github/workflows/derive.yml` (manual) fuerza todo con `--forzar`.
 - `.github/workflows/ci.yml`: job `python` (ruff + pytest) y job `web` (prettier, vitest, build), ignorando
   commits de datos.

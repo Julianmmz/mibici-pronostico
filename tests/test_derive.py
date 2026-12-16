@@ -112,3 +112,18 @@ def test_ciclovias_una_vez_por_semana(data_dir, bike_lane_calls):
     write_generated(data_dir / "derived" / "profiles.json", NOW - timedelta(hours=2))
     assert "ciclovías" in derive.run(data_dir, NOW)
     assert len(bike_lane_calls) == 1
+
+
+def test_corredores_una_vez_por_dia(data_dir, monkeypatch):
+    calls = []
+
+    def fake(d):
+        calls.append(d)
+        write_generated(d / "derived" / "corredores.json", NOW)
+        return {}
+
+    monkeypatch.setattr(derive, "write_corridors", fake)
+    assert "corredores" in derive.run(data_dir, NOW)
+    write_generated(data_dir / "derived" / "profiles.json", NOW - timedelta(hours=2))
+    assert "corredores" not in derive.run(data_dir, NOW + timedelta(hours=1))
+    assert len(calls) == 1

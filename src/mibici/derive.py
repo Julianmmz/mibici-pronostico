@@ -23,6 +23,7 @@ from .activity import write_activity
 from .calles import update_streets
 from .ciclovias import update_bike_lanes
 from .clima import update_weather
+from .corredores import write_corridors
 from .evaluate import write_evaluation
 from .feriados import update_holidays
 from .model import write_forecast
@@ -33,6 +34,7 @@ MAX_AGE = timedelta(minutes=55)
 HOLIDAYS_HOUR = 6  # hora argentina
 BIKE_LANES_MAX_AGE = timedelta(days=7)
 STREETS_MAX_AGE = timedelta(days=30)
+CORRIDORS_MAX_AGE = timedelta(days=1)
 
 
 def generated_at(path: Path) -> datetime | None:
@@ -92,6 +94,13 @@ def run(data_dir: Path, now: datetime, force: bool = False) -> list[str]:
     done.append("perfiles")
     write_activity(data_dir)
     done.append("actividad")
+    # Dónde faltan ciclovías: ~5 s y cambia despacio, una vez por día alcanza.
+    if force or is_stale(data_dir / "derived" / "corredores.json", now, CORRIDORS_MAX_AGE):
+        try:
+            if write_corridors(data_dir) is not None:
+                done.append("corredores")
+        except Exception as error:
+            print(f"No se pudieron calcular los corredores: {error}", file=sys.stderr)
     if write_evaluation(data_dir) is not None:
         done.append("evaluación")
     return done
