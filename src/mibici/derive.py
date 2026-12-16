@@ -4,7 +4,7 @@ El cron de GitHub Actions casi nunca dispara en este repo, y la recolección sí
 5 minutos (la dispara cron-job.org). Por eso, en vez de workflows programados aparte, la recolección
 llama a este módulo después de cada observación y acá se decide qué recalcular:
 
-- perfiles del día típico, evaluación del pronóstico y clima: si tienen más de 55 minutos;
+- perfiles del día típico, actividad, evaluación y clima: si tienen más de 55 minutos;
 - feriados: una vez por día, en la primera actualización después de las 6 de la mañana argentina;
 - ciclovías (OpenStreetMap): si el archivo tiene más de una semana.
 
@@ -18,6 +18,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from .activity import write_activity
 from .ciclovias import update_bike_lanes
 from .clima import update_weather
 from .evaluate import write_evaluation
@@ -71,6 +72,8 @@ def run(data_dir: Path, now: datetime, force: bool = False) -> list[str]:
             print(f"No se pudieron actualizar las ciclovías: {error}", file=sys.stderr)
     write_profiles(data_dir)
     done.append("perfiles")
+    write_activity(data_dir)
+    done.append("actividad")
     if write_evaluation(data_dir) is not None:
         done.append("evaluación")
     return done

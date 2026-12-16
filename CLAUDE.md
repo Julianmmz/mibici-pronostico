@@ -76,9 +76,18 @@ operador, Bike to Bike).
   Argentina, por eso OSM. Desde `derive`, si el archivo tiene más de 7 días; si Overpass responde vacío no
   pisa. **Desde este entorno de Claude Overpass corta la conexión**: probar en Actions (derive.yml). BRouter
   (perfil "safety") responde 403 a clientes externos: descartado.
+- `src/mibici/activity.py`: actividad estimada (el feed no tiene viajes ni ids de bicis). Entre fotos
+  seguidas (≤10 min) el cambio de bicis por estación (habilitadas + fuera de servicio, así una bici que se
+  rompe no cuenta como préstamo) da préstamos y devoluciones; un cambio de 6 o más es reposición con camión
+  y no cuenta. Es un piso (préstamo y devolución entre dos fotos se cancelan). Últimos 7 días (lee solo los
+  últimos 8 archivos), promedios por tiempo observado. Flota = máximo de bicis en estaciones de la
+  ventana; en la calle = flota − estacionadas (incluye taller y camión). Salida
+  `data/derived/activity.json`: por estación préstamos/devoluciones por día, y por tipo de día y franja de
+  30 min préstamos y bicis en la calle. Con 3 días: flota 839, ~2.700 préstamos por día, pico de ~160 en
+  la calle (hábil, 19:30). Se genera en `derive` después de los perfiles.
 - `src/mibici/derive.py`: **el cron de GitHub no dispara en este repo** (cero corridas `schedule`), así que
-  la recolección llama a `mibici.derive` después de cada observación: clima + perfiles + evaluación si
-  tienen más de 55 min, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
+  la recolección llama a `mibici.derive` después de cada observación: clima + perfiles + actividad +
+  evaluación si tienen más de 55 min, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
   `.github/workflows/derive.yml` (manual) fuerza todo con `--forzar`.
 - `.github/workflows/ci.yml`: job `python` (ruff + pytest) y job `web` (prettier, vitest, build), ignorando
   commits de datos.
@@ -161,6 +170,7 @@ uv run python -m mibici.profiles  # día típico a data/derived/
 uv run python -m mibici.feriados  # feriados a data/feriados.csv
 uv run python -m mibici.evaluate  # evaluación de los métodos de pronóstico
 uv run python -m mibici.clima     # clima reciente y pronóstico de Open-Meteo
+uv run python -m mibici.activity  # actividad estimada de los últimos 7 días
 uv run python -m mibici.derive    # lo que corre la recolección (--forzar para recalcular todo)
 uv run pytest
 uv run ruff format . && uv run ruff check .

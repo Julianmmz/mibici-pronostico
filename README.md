@@ -102,6 +102,7 @@ modelo que venga después va a tener que ganarles a estos tres.
 | `data/status/AAAA/MM/AAAA-MM-DD.csv` | Estado de las estaciones por día (hora de Argentina).               |
 | `data/state.json`                  | Último estado conocido, para detectar cambios.                        |
 | `data/derived/profiles.json`       | Día típico por estación (lo genera `mibici.profiles`).                |
+| `data/derived/activity.json`       | Actividad de los últimos 7 días: préstamos y devoluciones por estación, bicis en la calle por franja (lo genera `mibici.activity`). |
 | `data/derived/evaluation.json`     | Evaluación de los métodos de pronóstico (lo genera `mibici.evaluate`). |
 | `data/feriados.csv`                | Feriados nacionales: fecha, tipo y nombre (lo genera `mibici.feriados`). |
 | `data/ciclovias.geojson`           | Ciclovías de Rosario de OpenStreetMap (lo genera `mibici.ciclovias`). |
@@ -126,6 +127,7 @@ uv run python -m mibici.feriados   # actualiza data/feriados.csv (año actual y 
 uv run python -m mibici.evaluate   # evalúa los métodos de pronóstico e imprime la tabla
 uv run python -m mibici.clima      # clima reciente y pronóstico (--desde/--hasta para completar historial)
 uv run python -m mibici.ciclovias  # ciclovías de OpenStreetMap
+uv run python -m mibici.activity   # actividad estimada de los últimos 7 días
 uv run pytest                      # tests
 uv run ruff check . && uv run ruff format --check .
 ```
