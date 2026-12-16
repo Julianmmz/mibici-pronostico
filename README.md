@@ -98,8 +98,28 @@ La evaluación (`mibici.evaluate`) es **temporal**: cada método aprende solo co
 los últimos 7 días, que nunca vio. Por cada horizonte informa, para bicis y para anclajes, el error medio
 (MAE y RMSE), el acierto en "¿va a haber al menos una?" y qué proporción de las veces que la estación quedó
 vacía el pronóstico lo anticipó. Los momentos con huecos en los datos o con la estación fuera de servicio
-no se evalúan. El resultado se publica en `data/derived/evaluation.json` y se recalcula cada hora; el
-modelo que venga después va a tener que ganarles a estos tres.
+no se evalúan. El resultado se publica en `data/derived/evaluation.json` y se recalcula cada hora.
+
+### El modelo
+
+Un **gradient boosting** ([LightGBM](https://lightgbm.readthedocs.io)) que predice cuántas bicis más o menos
+va a tener la estación. Usa las bicis y anclajes de ahora, cuánto cambió en los últimos 15 y 30 minutos,
+la hora, el tipo de día y el día típico de la estación ahora y a la hora pronosticada. Los anclajes libres
+salen de lo que la estación tiene en uso menos las bicis previstas.
+
+- **Entrenamiento** (`mibici.train`, una vez por día a las 4 de la mañana): se evalúa con el mismo corte
+  temporal que los métodos de referencia y después se entrena con todo el historial. Al entrenar, el día
+  típico de cada día sale de los *otros* días; si no, con pocos días el promedio casi es la respuesta y el
+  modelo aprende a copiarlo (en la primera prueba eso lo dejaba 4 veces peor que la persistencia).
+- **Pronóstico** (`mibici.model`, en cada observación): los árboles se guardan en
+  `data/derived/model.json` y se recorren en Python puro, así que la recolección sigue sin dependencias.
+  Al exportarlos se verifica que den lo mismo que LightGBM. Sale en `data/derived/forecast.json`, junto con
+  los horizontes donde el modelo le ganó a la persistencia: la web solo lo va a mostrar donde sirve.
+
+Primer resultado, con 2 días de entrenamiento y 1 de prueba: el modelo empata con la persistencia (error
+medio en bicis de 0,59 contra 0,50 a 15 minutos y de 1,31 contra 1,29 a 60), y la persistencia sigue siendo
+la mejor para anticipar estaciones vacías. Es lo esperable con tan pocos días; la evaluación se repite
+cada día con más historial.
 
 ## Datos
 
@@ -110,6 +130,8 @@ modelo que venga después va a tener que ganarles a estos tres.
 | `data/state.json`                  | Último estado conocido, para detectar cambios.                        |
 | `data/derived/profiles.json`       | Día típico por estación (lo genera `mibici.profiles`).                |
 | `data/derived/activity.json`       | Actividad de los últimos 7 días: préstamos y devoluciones por estación, bicis en la calle por franja (lo genera `mibici.activity`). |
+| `data/derived/model.json`          | Modelo (árboles) y su evaluación contra los métodos de referencia (lo genera `mibici.train`). |
+| `data/derived/forecast.json`       | Pronóstico de cada estación a 15, 30 y 60 minutos (lo genera `mibici.model`). |
 | `data/derived/evaluation.json`     | Evaluación de los métodos de pronóstico (lo genera `mibici.evaluate`). |
 | `data/feriados.csv`                | Feriados nacionales: fecha, tipo y nombre (lo genera `mibici.feriados`). |
 | `data/ciclovias.geojson`           | Ciclovías de Rosario de OpenStreetMap (lo genera `mibici.ciclovias`). |
@@ -135,6 +157,8 @@ uv run python -m mibici.evaluate   # evalúa los métodos de pronóstico e impri
 uv run python -m mibici.clima      # clima reciente y pronóstico (--desde/--hasta para completar historial)
 uv run python -m mibici.ciclovias  # ciclovías de OpenStreetMap
 uv run python -m mibici.activity   # actividad estimada de los últimos 7 días
+uv run --group modelo python -m mibici.train  # entrena y evalúa el modelo (necesita LightGBM)
+uv run python -m mibici.model      # pronóstico desde la última observación
 uv run pytest                      # tests
 uv run ruff check . && uv run ruff format --check .
 ```
@@ -154,7 +178,8 @@ npm run build
 - [x] Recolector del feed GBFS con historial compacto.
 - [ ] Análisis exploratorio: patrones por estación, hora y día; estaciones que se vacían o se llenan.
 - [x] Evaluación temporal del pronóstico con métodos de referencia (persistencia, día típico, tendencia).
-- [ ] Modelo de pronóstico (bicis y anclajes a 15, 30 y 60 minutos) que les gane a esas referencias.
+- [x] Modelo de pronóstico (bicis y anclajes a 15, 30 y 60 minutos), reentrenado cada día.
+- [ ] Que el modelo les gane a las referencias (hace falta más historial).
 - [x] Mapa web con el estado actual y el "día típico" de cada estación.
 - [x] Modo oscuro.
 - [x] Planificador de viaje: dónde retirar y dónde dejar según origen y destino.

@@ -36,6 +36,16 @@ jobs:
         continue-on-error: true
         run: PYTHONPATH=src python -m mibici.derive
 
+      # El modelo se reentrena una vez por día (4 h ART); LightGBM se instala solo en esa corrida.
+      # El pronóstico con el modelo nuevo sale en la observación siguiente.
+      - name: Reentrenar el modelo
+        continue-on-error: true
+        run: |
+          if PYTHONPATH=src python -m mibici.model --vencido; then
+            pip install -q lightgbm==4.7.0 numpy==2.5.5
+            PYTHONPATH=src python -m mibici.train
+          fi
+
       - name: Commitear
         run: |
           git add data

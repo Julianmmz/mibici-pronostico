@@ -115,7 +115,9 @@ def evaluate(
                 if not current.active or actual is None or not actual.active:
                     continue
                 for model in models:
-                    bikes, docks = model.predict(station_id, now, current, horizon)
+                    bikes, docks = model.predict(
+                        station_id, now, current, horizon, history=snapshots
+                    )
                     metrics[(model.name, horizon, "bikes")].add(bikes, actual.bikes)
                     metrics[(model.name, horizon, "docks")].add(docks, actual.docks)
 

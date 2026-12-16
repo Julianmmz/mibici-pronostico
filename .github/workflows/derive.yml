@@ -1,7 +1,7 @@
 name: Recalcular derivados
 
-# Normalmente los derivados (perfiles, evaluación, clima, feriados y ciclovías) se actualizan solos desde la
-# recolección. Este workflow es para forzarlo a mano, por ejemplo después de cambiar el código.
+# Normalmente los derivados (perfiles, evaluación, clima, feriados, ciclovías y modelo) se actualizan
+# solos desde la recolección. Este workflow es para forzarlo a mano, por ejemplo después de cambiar el código.
 on:
   workflow_dispatch:
 
@@ -18,10 +18,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - run: PYTHONPATH=src python -m mibici.derive --forzar
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --group modelo
+      - run: uv run --group modelo python -m mibici.derive --forzar
+      # Reentrena el modelo y vuelve a pronosticar con él.
+      - run: uv run --group modelo python -m mibici.train
+      - run: uv run --group modelo python -m mibici.model
       - name: Commitear
         run: |
           git add data/derived data/feriados.csv data/clima data/ciclovias.geojson

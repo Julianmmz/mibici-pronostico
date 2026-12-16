@@ -6,7 +6,8 @@ llama a este módulo después de cada observación y acá se decide qué recalcu
 
 - perfiles del día típico, actividad, evaluación y clima: si tienen más de 55 minutos;
 - feriados: una vez por día, en la primera actualización después de las 6 de la mañana argentina;
-- ciclovías (OpenStreetMap): si el archivo tiene más de una semana.
+- ciclovías (OpenStreetMap): si el archivo tiene más de una semana;
+- pronóstico (si ya hay un modelo entrenado con `mibici.train`): en cada observación.
 
 Uso: python -m mibici.derive [--forzar] [--datos carpeta]
 """
@@ -23,6 +24,7 @@ from .ciclovias import update_bike_lanes
 from .clima import update_weather
 from .evaluate import write_evaluation
 from .feriados import update_holidays
+from .model import write_forecast
 from .profiles import write_profiles
 from .store import ARGENTINA
 
@@ -47,9 +49,15 @@ def is_stale(path: Path, now: datetime, max_age: timedelta = MAX_AGE) -> bool:
 
 def run(data_dir: Path, now: datetime, force: bool = False) -> list[str]:
     """Recalcula lo que haga falta. Devuelve qué se actualizó."""
-    if not force and not is_stale(data_dir / "derived" / "profiles.json", now):
-        return []
     done = []
+    # El pronóstico va en cada observación: si el modelo falla, el resto sigue igual.
+    try:
+        if write_forecast(data_dir) is not None:
+            done.append("pronóstico")
+    except Exception as error:
+        print(f"No se pudo pronosticar: {error}", file=sys.stderr)
+    if not force and not is_stale(data_dir / "derived" / "profiles.json", now):
+        return done
     # Los perfiles se recalculan una vez por hora, así que esto pasa una vez por día.
     if force or now.astimezone(ARGENTINA).hour == HOLIDAYS_HOUR:
         try:

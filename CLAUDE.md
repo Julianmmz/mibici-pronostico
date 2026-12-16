@@ -85,6 +85,23 @@ operador, Bike to Bike).
   `data/derived/activity.json`: por estación préstamos/devoluciones por día, y por tipo de día y franja de
   30 min préstamos y bicis en la calle. Con 3 días: flota 839, ~2.700 préstamos por día, pico de ~160 en
   la calle (hábil, 19:30). Se genera en `derive` después de los perfiles.
+- `src/mibici/model.py` (solo biblioteca estándar) y `src/mibici/train.py` (grupo de dependencias `modelo`:
+  lightgbm 4.7, numpy). Gradient boosting que predice el cambio de bicis a 15/30/60 min (un solo modelo,
+  horizonte como variable; objetivo l1 porque casi siempre el cambio es 0 y la métrica principal es MAE).
+  Variables en `FEATURES` (bicis, anclajes, proporción, cambio 15/30 min, minuto, tipo de día, típico ahora,
+  después, su diferencia y lo que falta). **El día típico de entrenamiento es sin el propio día**
+  (`typical_by_day`): con él incluido el modelo copiaba el promedio y daba MAE 2,3 contra 0,5 de la
+  persistencia. Al pronosticar, el típico sale de `profiles.json`. `train.run`: evalúa con el corte de
+  `evaluate` (modelo en lote con LightGBM, `BatchedModel`) y entrena el final con todo; exporta los árboles
+  aplanados (umbrales sin redondear: redondeados a 6 cifras cambiaban ramas) y verifica contra LightGBM
+  (`check_export`, error > 0,01 aborta). `model.json` (~140 KB) trae árboles, importancia y evaluación.
+  `write_forecast` corre en cada `derive` (lee los 2 últimos CSV y los perfiles; ~0,3 s) y escribe
+  `forecast.json` con `useful` por horizonte (MAE del modelo < persistencia). `Forecaster.predict` recibe
+  `history` opcional (solo se consultan momentos ≤ now). Reentrenamiento: paso en `collect.yml` si
+  `python -m mibici.model --vencido` (sin modelo, o de otro día y ≥ 4 h ART), con `pip install` de las
+  versiones del lock; `derive.yml` también entrena. Con 2,3 días de entrenamiento y 1 de prueba empata con
+  la persistencia (MAE bicis 0,59 vs 0,50 a 15 min, 1,31 vs 1,29 a 60): falta historial. Pendiente: clima
+  como variable, mostrarlo en la web donde `useful`.
 - `src/mibici/derive.py`: **el cron de GitHub no dispara en este repo** (cero corridas `schedule`), así que
   la recolección llama a `mibici.derive` después de cada observación: clima + perfiles + actividad +
   evaluación si tienen más de 55 min, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
@@ -168,10 +185,8 @@ operador, Bike to Bike).
 1. (Hecho: el repo es público.) Dejar correr la recolección 2–4 semanas.
 2. Análisis exploratorio (notebook o script): curvas por estación, hora y día; estaciones que se vacían o
    llenan; frecuencia real de las observaciones (los cron de Actions se atrasan).
-3. Modelo: las líneas base y la evaluación ya están (`forecast.py`, `evaluate.py`). Falta un modelo
-   de gradient boosting con hora, día, feriados, clima y estado reciente. Métrica: error en bicis y acierto
-   en "¿va a haber al menos 1 bici / 1 anclaje?". Validación temporal (nunca mezclar futuro en el
-   entrenamiento).
+3. Modelo: hecho el primer gradient boosting (`model.py`, `train.py`), reentrenado cada día. Falta que le
+   gane a la persistencia (más historial; probar clima como variable).
 4. Web: ya tiene estado actual y día típico. Falta sumar el pronóstico (precalculado en un workflow y
    publicado como JSON en `data/derived/`).
 5. Alertas (bot de Telegram o notificaciones web).
@@ -186,6 +201,8 @@ uv run python -m mibici.feriados  # feriados a data/feriados.csv
 uv run python -m mibici.evaluate  # evaluación de los métodos de pronóstico
 uv run python -m mibici.clima     # clima reciente y pronóstico de Open-Meteo
 uv run python -m mibici.activity  # actividad estimada de los últimos 7 días
+uv run --group modelo python -m mibici.train  # entrena y evalúa el modelo
+uv run python -m mibici.model     # pronóstico desde la última observación
 uv run python -m mibici.derive    # lo que corre la recolección (--forzar para recalcular todo)
 uv run pytest
 uv run ruff format . && uv run ruff check .

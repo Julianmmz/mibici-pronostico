@@ -81,9 +81,20 @@ class Forecaster(Protocol):
     def fit(self, history: Snapshots) -> None: ...
 
     def predict(
-        self, station_id: int, now: datetime, current: State, horizon: timedelta
+        self,
+        station_id: int,
+        now: datetime,
+        current: State,
+        horizon: timedelta,
+        *,
+        history: Snapshots | None = None,
     ) -> tuple[float, float]:
-        """(bicis, anclajes libres) previstos para `now + horizon`."""
+        """(bicis, anclajes libres) previstos para `now + horizon`.
+
+        `history` sirve para mirar cómo venía la estación (por ejemplo, hace 15 minutos). Puede
+        tener fotos posteriores a `now` (en la evaluación es el historial completo): solo se
+        consultan momentos anteriores o iguales a `now`.
+        """
         ...
 
 
@@ -101,7 +112,13 @@ class Persistence:
         pass
 
     def predict(
-        self, station_id: int, now: datetime, current: State, horizon: timedelta
+        self,
+        station_id: int,
+        now: datetime,
+        current: State,
+        horizon: timedelta,
+        *,
+        history: Snapshots | None = None,
     ) -> tuple[float, float]:
         return float(current.bikes), float(current.docks)
 
@@ -136,7 +153,13 @@ class TypicalDay(_TypicalDay):
     name = "día típico"
 
     def predict(
-        self, station_id: int, now: datetime, current: State, horizon: timedelta
+        self,
+        station_id: int,
+        now: datetime,
+        current: State,
+        horizon: timedelta,
+        *,
+        history: Snapshots | None = None,
     ) -> tuple[float, float]:
         typical = self.mean(station_id, now + horizon)
         if typical is None:
@@ -150,7 +173,13 @@ class TypicalTrend(_TypicalDay):
     name = "tendencia típica"
 
     def predict(
-        self, station_id: int, now: datetime, current: State, horizon: timedelta
+        self,
+        station_id: int,
+        now: datetime,
+        current: State,
+        horizon: timedelta,
+        *,
+        history: Snapshots | None = None,
     ) -> tuple[float, float]:
         before = self.mean(station_id, now)
         after = self.mean(station_id, now + horizon)
