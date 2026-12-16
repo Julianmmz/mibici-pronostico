@@ -191,6 +191,13 @@ operador, Bike to Bike).
   pareja, <3 se llena, si no se llena rápido. Divergente rojo #c62f30/#f08a8b, gris #b0b0b0, azul
   #6aabf1/#1f63b8 (sin datos #dcdcdc), texto blanco u oscuro según el fondo; la leyenda cambia con la
   vista. Las capas leen `color`, `ink` y `size` de cada estación (en el mapa normal `size` = 1).
+- Dónde faltan ciclovías en la web: sección al final del panel de Actividad (top 8 de
+  `data/derived/corredores.json`, que se pide aparte) y capas `corridors-casing`/`corridors` (violeta de la
+  paleta #6a4ce2 / #9887ef, ancho por km/día) entre las ciclovías y el recorrido, visibles solo en la vista de
+  actividad (`visibility`, sin `setData`). Lógica pura en `src/corridors.ts` (`betweenText` con "e" antes de
+  sonido i, `corridorsGeoJSON`, `corridorBounds`). Un clic en la lista resalta el corredor (feature-state
+  `focused`) y lo encuadra. Probado en 3 tamaños: página quieta, sin errores. En celular la hoja tapa casi
+  todo el mapa al encuadrar (igual que en los rankings de estaciones).
 - **`refreshMap` encadena los `setData`**: dos seguidos (datos principales y actividad al abrir con
   `?actividad`) dejaban zonas del mapa con datos viejos en MapLibre 6. Probado: con la cadena se ve bien.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia

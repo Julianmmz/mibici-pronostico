@@ -4,6 +4,7 @@
  */
 import type { FeatureCollection } from 'geojson'
 import type { Activity } from './activity'
+import type { Corridors } from './corridors'
 import type { WeatherHour } from './weather'
 
 export type DayType = 'habil' | 'sabado' | 'domingo'
@@ -196,6 +197,14 @@ export async function loadProfiles(): Promise<Profiles | null> {
 export async function loadActivity(): Promise<Activity | null> {
   try {
     return (await (await get('derived/activity.json')).json()) as Activity
+  } catch {
+    return null
+  }
+}
+
+export async function loadCorridors(): Promise<Corridors | null> {
+  try {
+    return (await (await get('derived/corredores.json')).json()) as Corridors
   } catch {
     return null
   }

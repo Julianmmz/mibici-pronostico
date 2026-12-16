@@ -24,11 +24,13 @@ import {
   type StationFlow,
 } from './activity'
 import { renderActivityChart, renderDayChart } from './chart'
+import { betweenText, corridorBounds, corridorsGeoJSON, type Corridors } from './corridors'
 import { currentTheme, initTheme, type Theme } from './theme'
 import { currentHour, describeCode, formatHour, isRainy, rainAhead, type WeatherHour } from './weather'
 import {
   loadActivity,
   loadBikeLanes,
+  loadCorridors,
   loadHolidays,
   loadLive,
   loadProfiles,
@@ -84,6 +86,10 @@ const RING: Record<Theme, { normal: string; selected: string }> = {
 
 /** Ciclovías: verde azulado, distinto del azul del recorrido y del verde de "disponible". */
 const LANE_COLOR: Record<Theme, string> = { light: '#0d7f73', dark: '#3fb8a8' }
+/** Calles sin ciclovía con mucho uso estimado (violeta de la paleta, distinto de estaciones y ciclovías). */
+const CORRIDOR_COLOR: Record<Theme, string> = { light: '#6a4ce2', dark: '#9887ef' }
+/** Corredor elegido en la lista de "Dónde faltan ciclovías" (su puesto), resaltado en el mapa. */
+let focusedCorridor: number | null = null
 let bikeLanes: FeatureCollection | null = null
 /** Índice de las ciclovías para medir cuánto de un recorrido va por ellas (null hasta que cargan). */
 let laneIndex: LaneIndex | null = null
@@ -153,6 +159,8 @@ interface AppState {
   /** Vista de actividad: datos (llegan después de lo principal) y si está abierta. */
   activity: Activity | null
   showActivity: boolean
+  /** Dónde faltan ciclovías: se muestra en la vista de actividad. */
+  corridors: Corridors | null
   /** Planificador de viaje: activo, y los puntos de salida y llegada que se marcaron. */
   trip: { active: boolean; origin: TripPoint | null; destination: TripPoint | null }
 }
@@ -174,6 +182,7 @@ const state: AppState = {
   selected: Number(params.get('estacion')) || null,
   userLocation: null,
   activity: null,
+  corridors: null,
   showActivity: params.has('actividad') && !params.has('desde') && !params.has('viaje'),
   trip: {
     active: params.has('desde') || params.has('viaje'),
@@ -284,6 +293,46 @@ function addLayers() {
       'line-opacity': ['match', ['get', 'tipo'], 'carril', 0.6, 0.95],
     },
   })
+  // Corredores sin ciclovía: arriba de las ciclovías, debajo del recorrido y las estaciones.
+  const corridorVisibility = state.showActivity ? 'visible' : 'none'
+  map.addSource('corridors', { type: 'geojson', data: corridorsGeoJSON(state.corridors) })
+  const focused: ExpressionSpecification = ['boolean', ['feature-state', 'focused'], false]
+  map.addLayer({
+    id: 'corridors-casing',
+    type: 'line',
+    source: 'corridors',
+    layout: { 'line-join': 'round', 'line-cap': 'round', visibility: corridorVisibility },
+    paint: {
+      'line-color': ring.normal,
+      'line-width': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        12,
+        ['+', ['*', 4, ['get', 'weight']], ['case', focused, 4, 2]],
+        16,
+        ['+', ['*', 9, ['get', 'weight']], ['case', focused, 6, 3]],
+      ],
+    },
+  })
+  map.addLayer({
+    id: 'corridors',
+    type: 'line',
+    source: 'corridors',
+    layout: { 'line-join': 'round', 'line-cap': 'round', visibility: corridorVisibility },
+    paint: {
+      'line-color': CORRIDOR_COLOR[currentTheme()],
+      'line-width': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        12,
+        ['+', ['*', 4, ['get', 'weight']], ['case', focused, 2, 0]],
+        16,
+        ['+', ['*', 9, ['get', 'weight']], ['case', focused, 3, 0]],
+      ],
+    },
+  })
   map.addSource('trip-route', { type: 'geojson', data: routeGeoJSON(routeLegs ?? []) })
   map.addLayer({
     id: 'trip-bike-casing',
@@ -350,6 +399,7 @@ function addLayers() {
     paint: { 'text-color': ['get', 'ink'] },
   })
   if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: true })
+  if (focusedCorridor) map.setFeatureState({ source: 'corridors', id: focusedCorridor }, { focused: true })
   for (const id of tripMarked) map.setFeatureState({ source: 'stations', id }, { trip: true })
 }
 
@@ -552,6 +602,9 @@ function setActivity(show: boolean) {
   if (show && state.trip.active) endTrip()
   state.showActivity = show
   $('#activity').setAttribute('aria-pressed', String(show))
+  if (!show) focusCorridor(null)
+  for (const id of ['corridors-casing', 'corridors'])
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', show ? 'visible' : 'none')
   renderLegend()
   refreshMap()
   if (show && state.selected) select(null)
@@ -615,6 +668,7 @@ function renderActivity() {
       ${rankList(lend, scale)}
       <h3>Dónde más se devuelve</h3>
       ${rankList(take, scale)}
+      ${corridorSection()}
       <p class="note">Cómo se calcula: el feed oficial no publica viajes ni dónde está cada bici, así que
         comparamos cuántas bicis tiene cada estación entre una foto y la siguiente. Es un mínimo: si en esos
         5 minutos alguien retira y otro devuelve en la misma estación, no se ve. Los cambios de 6 bicis o más
@@ -628,11 +682,70 @@ function renderActivity() {
         nowBucket,
         nowValue: out,
       })
-    panelBody.querySelectorAll<HTMLButtonElement>('.rank button').forEach((b) => {
+    panelBody.querySelectorAll<HTMLButtonElement>('.rank button[data-id]').forEach((b) => {
       b.onclick = () => select(Number(b.dataset.id))
+    })
+    panelBody.querySelectorAll<HTMLButtonElement>('.rank button[data-corridor]').forEach((b) => {
+      b.onclick = () => focusCorridor(Number(b.dataset.corridor), true)
     })
   }
   panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = () => setActivity(false)
+}
+
+const SHOWN_CORRIDORS = 8
+
+function corridorSection(): string {
+  const data = state.corridors
+  if (!data?.corridors.length) return ''
+  const list = data.corridors.slice(0, SHOWN_CORRIDORS)
+  const scale = Math.max(...list.map((c) => c.kmPerDay), 1)
+  const share = data.laneShare === null ? '' : `${Math.round(data.laneShare * 100)} %`
+  return `<h3 id="corridors-title">Dónde faltan ciclovías</h3>
+    <p>Calles sin ciclovía por donde pasarían más viajes, en violeta en el mapa.${
+      share ? ` Hoy ~${share} de los kilómetros ya podrían ir por ciclovía.` : ''
+    }</p>
+    <ol class="rank corridors">${list
+      .map(
+        (c) => `<li><button data-corridor="${c.rank}" aria-pressed="${c.rank === focusedCorridor}">
+          <span class="rank-name">${escapeHtml(c.name)}
+            <small>${escapeHtml(betweenText(c.between))}</small></span>
+          <span class="rank-value">~${formatInt(c.tripsPerDay)} viajes/día<small>${formatKm(c.meters)}</small></span>
+          <i class="rank-bar corridor-bar" style="width:${((c.kmPerDay / scale) * 100).toFixed(1)}%"></i>
+        </button></li>`,
+      )
+      .join('')}</ol>
+    <p class="note">Cómo se estima: no hay datos públicos de viajes, así que lo que presta cada estación se
+      reparte entre las demás según cuánto reciben y cuán cerca están (un viaje típico de ~${formatKm(
+        data.tripLengthMeters,
+      )}), y cada viaje va por el camino más corto en bici por las calles de OpenStreetMap, prefiriendo
+      ciclovías si el rodeo es chico. La barra es lo recorrido por día en ese tramo. Señala candidatas, no es
+      un conteo; si OpenStreetMap no tiene cargada una ciclovía, acá aparece como faltante.</p>`
+}
+
+const formatKm = (meters: number) =>
+  `${(meters / 1000).toLocaleString('es-AR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km`
+
+/** Resalta un corredor en el mapa (null para ninguno) y, si `fit`, lo encuadra. */
+function focusCorridor(rank: number | null, fit = false) {
+  if (map.getSource('corridors')) {
+    if (focusedCorridor) map.setFeatureState({ source: 'corridors', id: focusedCorridor }, { focused: false })
+    if (rank) map.setFeatureState({ source: 'corridors', id: rank }, { focused: true })
+  }
+  focusedCorridor = rank
+  panelBody.querySelectorAll<HTMLButtonElement>('button[data-corridor]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(Number(b.dataset.corridor) === rank))
+  })
+  const corridor = state.corridors?.corridors.find((c) => c.rank === rank)
+  if (!fit || !corridor) return
+  const sheet = window.matchMedia('(max-width: 640px)').matches
+  const side = sheet ? 0 : panel.getBoundingClientRect().width + 24
+  const bottom = sheet ? panel.getBoundingClientRect().height + 24 : 0
+  map.fitBounds(
+    corridorBounds(corridor),
+    sheet
+      ? { padding: { top: 90, left: 30, right: 30, bottom: 30 + bottom }, maxZoom: 15.5 }
+      : { padding: { top: 70, left: 60, right: 60 + side, bottom: 70 }, maxZoom: 15.5 },
+  )
 }
 
 function rankList(rows: Ranked[], scale: number): string {
@@ -707,8 +820,11 @@ function renderLegend() {
       (f) =>
         `<span><b class="dot" style="background:${FLOW_STYLE[f].color}" aria-hidden="true"></b>${FLOW_STYLE[f].label}</span>`,
     )
+    const corridorKey = state.corridors?.corridors.length
+      ? `<span><i class="corridor-key" aria-hidden="true"></i>Sin ciclovía, mucho uso estimado</span>`
+      : ''
     $('#legend').innerHTML = `<span class="legend-title">A esta hora, la estación:</span>${flows.join('')}
-      <span class="legend-title">Tamaño y número: cuánto se mueve (préstamos + devoluciones por día)</span>${lanesButton()}`
+      <span class="legend-title">Tamaño y número: cuánto se mueve (préstamos + devoluciones por día)</span>${corridorKey}${lanesButton()}`
     $('#legend').querySelector<HTMLButtonElement>('.lanes-toggle')!.onclick = toggleLanes
     return
   }
@@ -1230,6 +1346,16 @@ async function start() {
     state.activity = activity
     if (state.showActivity) refreshMap()
     if (state.showActivity || state.selected) renderPanel()
+  })
+  // Dónde faltan ciclovías: solo para la vista de actividad.
+  void loadCorridors().then((corridors) => {
+    state.corridors = corridors
+    if (!corridors) return
+    ;(map.getSource('corridors') as GeoJSONSource | undefined)?.setData(corridorsGeoJSON(corridors))
+    if (state.showActivity) {
+      renderLegend()
+      if (!state.selected) renderPanel()
+    }
   })
   if (state.trip.active) startTrip()
   else if (state.selected) select(state.selected)

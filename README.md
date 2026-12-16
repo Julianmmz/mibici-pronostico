@@ -209,7 +209,7 @@ npm run build
 - [x] Búsqueda por dirección y recorrido por calles en el planificador.
 - [x] Ciclovías en el mapa y recorridos que las prefieren cuando vale la pena.
 - [x] Análisis de dónde faltan ciclovías (viajes estimados).
-- [ ] Corredores sin ciclovía en el mapa.
+- [x] Corredores sin ciclovía en el mapa (vista de actividad).
 - [ ] Pronóstico en el mapa.
 - [ ] Alertas: "avisame si mi estación se está quedando sin bicis".
 

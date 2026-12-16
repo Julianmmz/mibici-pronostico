@@ -20,6 +20,7 @@
   --ramp-4: #2370cd;
   --ramp-5: #0f4a96;
   --lane: #0d7f73;
+  --corridor: #6a4ce2;
   font-family:
     system-ui,
     -apple-system,
@@ -52,6 +53,7 @@
   --ramp-4: #84b9f3;
   --ramp-5: #cce3fd;
   --lane: #3fb8a8;
+  --corridor: #9887ef;
 }
 
 * {
@@ -860,6 +862,35 @@ main {
   height: 4px;
   border-radius: 2px;
   background: var(--series);
+}
+
+/* Dónde faltan ciclovías: nombre con las calles de los extremos abajo, barra violeta como en el mapa. */
+.rank small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rank.corridors .rank-value {
+  text-align: right;
+}
+
+.rank.corridors button[aria-pressed='true'] .rank-name {
+  font-weight: 600;
+}
+
+.corridor-bar {
+  background: var(--corridor);
+}
+
+.corridor-key {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  margin-right: 6px;
+  border-top: 4px solid var(--corridor);
+  border-radius: 2px;
+  vertical-align: middle;
 }
 
 .legend-title {
