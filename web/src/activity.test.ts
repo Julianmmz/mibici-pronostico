@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bikesOut, peakBucket, topStations, type Activity } from './activity'
+import { bikesOut, flowOf, peakBucket, stationFlows, topStations, type Activity } from './activity'
 import type { StationStatus } from './data'
 
 const status = (bikes: number, bikesDisabled = 0): StationStatus => ({
@@ -60,5 +60,43 @@ describe('peakBucket', () => {
   it('encuentra la franja más alta salteando huecos', () => {
     expect(peakBucket([null, 3, 9, null, 9, 2])).toBe(2)
     expect(peakBucket([null, null])).toBeNull()
+  })
+})
+
+describe('flowOf', () => {
+  it('clasifica por bicis netas por hora', () => {
+    expect([-4, -3, -2, -1, -0.5, 0, 0.5, 1, 2.5, 3, 7].map(flowOf)).toEqual([
+      'empties-fast',
+      'empties-fast',
+      'empties',
+      'empties',
+      'even',
+      'even',
+      'even',
+      'fills',
+      'fills',
+      'fills-fast',
+      'fills-fast',
+    ])
+  })
+  it('sin datos no clasifica', () => {
+    expect(flowOf(null)).toBeNull()
+    expect(flowOf(undefined)).toBeNull()
+  })
+})
+
+describe('stationFlows', () => {
+  const a = activity({
+    '1': { departures: 50, arrivals: 50, net: { habil: [null, -4, 2] } },
+    '2': { departures: 20, arrivals: 5 },
+  })
+  it('toma el balance de la hora y el tipo de día', () => {
+    const flows = stationFlows(a, 'habil', 1)
+    expect(flows.get(1)).toEqual({ moves: 100, net: -4, flow: 'empties-fast', size: 1.5 })
+    expect(flows.get(2)).toEqual({ moves: 25, net: null, flow: null, size: 1.05 })
+  })
+  it('sin datos para ese tipo de día u hora, sin clasificar', () => {
+    expect(stationFlows(a, 'sabado', 1).get(1)!.flow).toBeNull()
+    expect(stationFlows(a, 'habil', 0).get(1)!.flow).toBeNull()
   })
 })

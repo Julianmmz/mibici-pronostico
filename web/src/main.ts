@@ -12,7 +12,17 @@ import {
 } from 'maplibre-gl'
 // MapLibre busca su worker al lado de su propio archivo; al empaquetar con Vite hay que decirle dónde quedó.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { bikesOut, peakBucket, topStations, type Activity, type Ranked } from './activity'
+import {
+  bikesOut,
+  FLOWS,
+  peakBucket,
+  stationFlows,
+  topStations,
+  type Activity,
+  type Flow,
+  type Ranked,
+  type StationFlow,
+} from './activity'
 import { renderActivityChart, renderDayChart } from './chart'
 import { currentTheme, initTheme, type Theme } from './theme'
 import { currentHour, describeCode, formatHour, isRainy, rainAhead, type WeatherHour } from './weather'
@@ -110,6 +120,19 @@ const LEVEL_COLOR: Record<Level, string> = {
   off: '#9c9c9c',
 }
 
+/**
+ * Vista de actividad en el mapa: divergente rojo (se vacía) ↔ gris (parejo) ↔ azul (se llena), con el
+ * mismo texto oscuro o blanco que pide cada fondo. Siempre acompañado de la leyenda con etiquetas.
+ */
+const FLOW_STYLE: Record<Flow, { color: string; ink: string; label: string }> = {
+  'empties-fast': { color: '#c62f30', ink: '#ffffff', label: 'Se vacía rápido' },
+  empties: { color: '#f08a8b', ink: '#0b0b0b', label: 'Se vacía' },
+  even: { color: '#b0b0b0', ink: '#0b0b0b', label: 'Pareja' },
+  fills: { color: '#6aabf1', ink: '#0b0b0b', label: 'Se llena' },
+  'fills-fast': { color: '#1f63b8', ink: '#ffffff', label: 'Se llena rápido' },
+}
+const NO_FLOW = { color: '#dcdcdc', ink: '#0b0b0b' }
+
 const DAY_LABEL = { habil: 'día hábil', sabado: 'sábado', domingo: 'domingo' } as const
 /** Para la nota "Basado en N …": el perfil del domingo también suma los feriados. */
 const DATA_DAYS = {
@@ -190,10 +213,35 @@ const MARKED: ExpressionSpecification = [
   ['boolean', ['feature-state', 'trip'], false],
 ]
 
+/** En la vista de actividad: cuánto se mueve cada estación y si a esta hora se vacía o se llena. */
+function currentFlows(): Map<number, StationFlow> | null {
+  if (!state.showActivity || !state.activity) return null
+  const now = new Date()
+  return stationFlows(state.activity, dayTypeOf(now, state.holidays), bucketOf(now, 60))
+}
+
 function geojson(): FeatureCollection {
+  const flows = currentFlows()
   return {
     type: 'FeatureCollection',
     features: state.stations.map((s) => {
+      const geometry = { type: 'Point' as const, coordinates: [s.lon, s.lat] }
+      if (flows) {
+        const f = flows.get(s.id)
+        const style = f?.flow ? FLOW_STYLE[f.flow] : NO_FLOW
+        return {
+          type: 'Feature',
+          id: s.id,
+          geometry,
+          properties: {
+            id: s.id,
+            color: style.color,
+            ink: style.ink,
+            size: f?.size ?? 0.6,
+            label: f ? String(Math.round(f.moves)) : '–',
+          },
+        }
+      }
       const status = state.live?.stations.get(s.id)
       // Las estaciones del viaje se pintan según su papel: bicis donde retirás, lugares donde dejás.
       const mode = tripRoles.get(s.id) ?? state.mode
@@ -201,10 +249,13 @@ function geojson(): FeatureCollection {
       return {
         type: 'Feature',
         id: s.id,
-        geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+        geometry,
         properties: {
           id: s.id,
-          level: lvl,
+          color: LEVEL_COLOR[lvl],
+          // Texto oscuro sobre amarillo para que se lea; blanco sobre el resto.
+          ink: lvl === 'low' ? '#0b0b0b' : '#ffffff',
+          size: 1,
           label: status && lvl !== 'off' ? String(available(status, mode)) : '–',
         },
       }
@@ -264,19 +315,22 @@ function addLayers() {
     id: 'stations-circle',
     type: 'circle',
     source: 'stations',
+    // Las chicas arriba de las grandes, para que no queden tapadas.
+    layout: { 'circle-sort-key': ['-', 0, ['get', 'size']] },
     paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 6, 14, 12, 16, 16],
-      'circle-color': [
-        'match',
-        ['get', 'level'],
-        'none',
-        LEVEL_COLOR.none,
-        'low',
-        LEVEL_COLOR.low,
-        'ok',
-        LEVEL_COLOR.ok,
-        LEVEL_COLOR.off,
+      // `size` es 1 en el mapa normal; en la vista de actividad crece con cuánto se mueve la estación.
+      'circle-radius': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        11,
+        ['*', 6, ['get', 'size']],
+        14,
+        ['*', 12, ['get', 'size']],
+        16,
+        ['*', 16, ['get', 'size']],
       ],
+      'circle-color': ['get', 'color'],
       'circle-stroke-color': ['case', MARKED, ring.selected, ring.normal],
       'circle-stroke-width': ['case', MARKED, 3, 2],
     },
@@ -291,18 +345,31 @@ function addLayers() {
       'text-font': ['Noto Sans Bold'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 9, 16, 13],
       'text-allow-overlap': true,
+      'symbol-sort-key': ['-', 0, ['get', 'size']],
     },
-    paint: {
-      // Texto oscuro sobre amarillo para que se lea; blanco sobre el resto.
-      'text-color': ['match', ['get', 'level'], 'low', '#0b0b0b', '#ffffff'],
-    },
+    paint: { 'text-color': ['get', 'ink'] },
   })
   if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: true })
   for (const id of tripMarked) map.setFeatureState({ source: 'stations', id }, { trip: true })
 }
 
+let mapUpdate: Promise<void> = Promise.resolve()
+let mapUpdatePending = false
+
+/**
+ * Actualiza las estaciones del mapa de a una: dos `setData` casi seguidos (por ejemplo, los datos
+ * principales y la actividad al abrir con `?actividad`) dejaban algunas zonas del mapa con los datos
+ * viejos. Si ya hay una actualización en espera, esa usa los datos más nuevos.
+ */
 function refreshMap() {
-  ;(map.getSource('stations') as GeoJSONSource | undefined)?.setData(geojson())
+  if (mapUpdatePending) return
+  mapUpdatePending = true
+  mapUpdate = mapUpdate
+    .then(() => {
+      mapUpdatePending = false
+      return (map.getSource('stations') as GeoJSONSource | undefined)?.setData(geojson())
+    })
+    .catch(() => undefined)
 }
 
 function updateUrl() {
@@ -485,6 +552,8 @@ function setActivity(show: boolean) {
   if (show && state.trip.active) endTrip()
   state.showActivity = show
   $('#activity').setAttribute('aria-pressed', String(show))
+  renderLegend()
+  refreshMap()
   if (show && state.selected) select(null)
   else {
     updateUrl()
@@ -539,6 +608,8 @@ function renderActivity() {
              <div id="activity-chart"></div>`
           : ''
       }
+      <p class="muted">En el mapa, cada estación es más grande cuanto más se mueve, en rojo si a esta hora
+        se suele vaciar y en azul si se suele llenar.</p>
       <p>Se hacen al menos <strong>${formatInt(a.departuresPerDay)}</strong> préstamos por día.</p>
       <h3>Dónde más se presta</h3>
       ${rankList(lend, scale)}
@@ -625,6 +696,22 @@ function setMode(mode: Mode) {
 }
 
 function renderLegend() {
+  const lanesButton = () => {
+    const label = showLanes ? 'Ocultar ciclovías' : 'Mostrar ciclovías'
+    return `<button class="lanes-toggle" aria-pressed="${showLanes}" title="${label}">
+    <i class="lane-key" aria-hidden="true"></i>Ciclovías</button>`
+  }
+  $('#legend').classList.toggle('activity', state.showActivity)
+  if (state.showActivity) {
+    const flows = FLOWS.map(
+      (f) =>
+        `<span><b class="dot" style="background:${FLOW_STYLE[f].color}" aria-hidden="true"></b>${FLOW_STYLE[f].label}</span>`,
+    )
+    $('#legend').innerHTML = `<span class="legend-title">A esta hora, la estación:</span>${flows.join('')}
+      <span class="legend-title">Tamaño y número: cuánto se mueve (préstamos + devoluciones por día)</span>${lanesButton()}`
+    $('#legend').querySelector<HTMLButtonElement>('.lanes-toggle')!.onclick = toggleLanes
+    return
+  }
   const none = state.mode === 'retirar' ? 'Sin bicis' : 'Sin lugar'
   const levels = (
     [
@@ -637,10 +724,7 @@ function renderLegend() {
     ([l, n, t]) =>
       `<span><b class="dot${l === 'low' ? ' dark' : ''}" style="background:${LEVEL_COLOR[l]}">${n}</b>${t}</span>`,
   )
-  const label = showLanes ? 'Ocultar ciclovías' : 'Mostrar ciclovías'
-  const lanes = `<button class="lanes-toggle" aria-pressed="${showLanes}" title="${label}">
-    <i class="lane-key" aria-hidden="true"></i>Ciclovías</button>`
-  $('#legend').innerHTML = [...levels, lanes].join('')
+  $('#legend').innerHTML = [...levels, lanesButton()].join('')
   $('#legend').querySelector<HTMLButtonElement>('.lanes-toggle')!.onclick = toggleLanes
 }
 
@@ -722,6 +806,8 @@ function startTrip() {
   if (state.showActivity) {
     state.showActivity = false
     $('#activity').setAttribute('aria-pressed', 'false')
+    renderLegend()
+    refreshMap()
   }
   if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: false })
   state.selected = null
@@ -1142,6 +1228,7 @@ async function start() {
   // La actividad también llega aparte: solo hace falta para su vista y una línea del panel de estación.
   void loadActivity().then((activity) => {
     state.activity = activity
+    if (state.showActivity) refreshMap()
     if (state.showActivity || state.selected) renderPanel()
   })
   if (state.trip.active) startTrip()

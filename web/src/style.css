@@ -861,3 +861,16 @@ main {
   border-radius: 2px;
   background: var(--series);
 }
+
+.legend-title {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+
+.legend-title ~ .legend-title {
+  margin-top: 2px;
+}
+
+.legend.activity {
+  max-width: min(440px, calc(100% - 24px));
+}

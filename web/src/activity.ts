@@ -12,6 +12,13 @@ export interface ActivityDay {
   inUse: (number | null)[]
 }
 
+export interface StationActivity {
+  departures: number
+  arrivals: number
+  /** Bicis por hora que gana (+) o pierde (−), por tipo de día y hora (0–23, hora argentina). */
+  net?: Partial<Record<DayType, (number | null)[]>>
+}
+
 export interface Activity {
   generatedAt: string
   from: string | null
@@ -21,7 +28,7 @@ export interface Activity {
   bucketMinutes: number
   fleet: number
   departuresPerDay: number
-  stations: Record<string, { departures: number; arrivals: number }>
+  stations: Record<string, StationActivity>
   typical: Partial<Record<DayType, ActivityDay>>
 }
 
@@ -57,4 +64,41 @@ export function peakBucket(values: (number | null)[]): number | null {
     if (v !== null && (best === null || v > values[best]!)) best = i
   })
   return best
+}
+
+/** A esta hora, ¿la estación se vacía o se llena? Por bicis netas por hora. */
+export type Flow = 'empties-fast' | 'empties' | 'even' | 'fills' | 'fills-fast'
+
+export const FLOWS: Flow[] = ['empties-fast', 'empties', 'even', 'fills', 'fills-fast']
+
+export function flowOf(net: number | null | undefined): Flow | null {
+  if (net === null || net === undefined) return null
+  if (net <= -3) return 'empties-fast'
+  if (net <= -1) return 'empties'
+  if (net < 1) return 'even'
+  return net < 3 ? 'fills' : 'fills-fast'
+}
+
+export interface StationFlow {
+  /** Préstamos + devoluciones por día. */
+  moves: number
+  /** Bicis netas por hora a esta hora y tipo de día, si hay datos. */
+  net: number | null
+  flow: Flow | null
+  /** Escala del círculo en el mapa (0,6 a 1,5) según cuánto se mueve, comparado con la más movida. */
+  size: number
+}
+
+export function stationFlows(activity: Activity, kind: DayType, hour: number): Map<number, StationFlow> {
+  const entries = Object.entries(activity.stations)
+  const busiest = Math.max(1, ...entries.map(([, s]) => s.departures + s.arrivals))
+  return new Map(
+    entries.map(([id, s]) => {
+      const moves = s.departures + s.arrivals
+      const net = s.net?.[kind]?.[hour] ?? null
+      // Raíz: el área del círculo (no el radio) crece con los movimientos.
+      const size = 0.6 + 0.9 * Math.sqrt(moves / busiest)
+      return [Number(id), { moves, net, flow: flowOf(net), size: Math.round(size * 100) / 100 }]
+    }),
+  )
 }

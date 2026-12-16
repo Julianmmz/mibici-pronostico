@@ -152,6 +152,14 @@ operador, Bike to Bike).
   préstamos por día y top 8 que más prestan/reciben con barra fina; un clic abre la estación con "←
   Actividad" para volver. El panel de estación suma "presta ≈ X y recibe ≈ Y por día". Probado con el build
   de producción en 4 tamaños: página quieta, panel dibujado una vez, sin errores.
+- Actividad en el mapa: `activity.json` trae por estación `net` (bicis netas por hora, por tipo de día y
+  hora ART, sin camión). `stationFlows` (activity.ts) da movimientos por día, balance de la hora y escala
+  del círculo (0,6–1,5, raíz de movimientos / máximo); `flowOf`: ≤−3 se vacía rápido, ≤−1 se vacía, <1
+  pareja, <3 se llena, si no se llena rápido. Divergente rojo #c62f30/#f08a8b, gris #b0b0b0, azul
+  #6aabf1/#1f63b8 (sin datos #dcdcdc), texto blanco u oscuro según el fondo; la leyenda cambia con la
+  vista. Las capas leen `color`, `ink` y `size` de cada estación (en el mapa normal `size` = 1).
+- **`refreshMap` encadena los `setData`**: dos seguidos (datos principales y actividad al abrir con
+  `?actividad`) dejaban zonas del mapa con datos viejos en MapLibre 6. Probado: con la cadena se ve bien.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 

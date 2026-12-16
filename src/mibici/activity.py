@@ -7,6 +7,7 @@ Es un piso: un préstamo y una devolución en la misma estación entre dos fotos
 - Un cambio de 6 bicis o más entre dos fotos se toma como reposición con camión y no se cuenta.
 - Solo se usan pares de fotos separadas por 10 minutos o menos; los huecos no cuentan como tiempo
   observado, así que los promedios son por tiempo realmente observado.
+- Balance por hora de cada estación: bicis que gana o pierde por hora observada, sin camión.
 - Flota: el máximo de bicis en estaciones (habilitadas o no) de la ventana. Bicis "en la calle" =
   flota − bicis en estaciones (incluye las que están en el taller o en el camión).
 
@@ -84,6 +85,9 @@ def build_activity(
     in_use_sum = {kind: [0] * BUCKETS for kind in DAY_TYPES}
     in_use_n = {kind: [0] * BUCKETS for kind in DAY_TYPES}
     days: dict[str, set[str]] = {kind: set() for kind in DAY_TYPES}
+    # Por tipo de día y hora: minutos observados y balance por estación (devoluciones − préstamos).
+    hour_minutes = {kind: [0.0] * 24 for kind in DAY_TYPES}
+    balance: dict[tuple[str, int], list[int]] = defaultdict(lambda: [0] * 24)
 
     for frame in all_frames:
         kind, slot = day_type(frame.at, holidays), bucket(frame.at)
@@ -99,8 +103,11 @@ def build_activity(
         gap_minutes = gap.total_seconds() / 60
         observed_minutes += gap_minutes
         minutes[kind][slot] += gap_minutes
-        days[kind].add(middle.astimezone(ARGENTINA).date().isoformat())
+        local = middle.astimezone(ARGENTINA)
+        days[kind].add(local.date().isoformat())
+        hour_minutes[kind][local.hour] += gap_minutes
         for station, change in movements(before, after).items():
+            balance[(kind, station)][local.hour] += change
             if change < 0:
                 departures[station] -= change
                 started[kind][slot] -= change
@@ -127,6 +134,17 @@ def build_activity(
             ],
         }
 
+    def net_per_hour(station: int) -> dict[str, list[float | None]]:
+        """Bicis por hora que gana (+) o pierde (−) la estación, por tipo de día y hora."""
+        return {
+            kind: [
+                round(balance[(kind, station)][h] * 60 / m, 1) if m >= 10 else None
+                for h, m in enumerate(hour_minutes[kind])
+            ]
+            for kind in DAY_TYPES
+            if any(hour_minutes[kind])
+        }
+
     stations = sorted(set(departures) | set(arrivals))
     return {
         "generatedAt": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -138,7 +156,11 @@ def build_activity(
         "fleet": fleet,
         "departuresPerDay": per_day(sum(departures.values())),
         "stations": {
-            str(s): {"departures": per_day(departures[s]), "arrivals": per_day(arrivals[s])}
+            str(s): {
+                "departures": per_day(departures[s]),
+                "arrivals": per_day(arrivals[s]),
+                "net": net_per_hour(s),
+            }
             for s in stations
         },
         "typical": typical,

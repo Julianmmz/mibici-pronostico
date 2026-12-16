@@ -66,6 +66,8 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
   una lleva a su panel, que también muestra cuántas presta y recibe por día). El feed no publica viajes:
   se estima comparando el estado de cada estación entre fotos seguidas, sin contar las reposiciones con
   camión. Es un mínimo, y "en la calle" incluye las bicis en el taller (`?actividad`).
+  Con la vista abierta, el mapa cambia: cada estación es más grande cuanto más se mueve y se pinta según
+  si a esta hora (de un día del mismo tipo) suele vaciarse (rojo), quedar pareja (gris) o llenarse (azul).
 - El estado se refleja en la URL (`?modo=dejar&estacion=12`) para compartir un link directo.
 - Los estados no dependen solo del color: cada estación lleva su número y cada estado su etiqueta.
 - **Clima:** temperatura y estado del tiempo en la barra de arriba, con aviso si se viene lluvia en las
