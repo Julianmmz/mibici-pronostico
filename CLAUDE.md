@@ -207,8 +207,9 @@ operador, Bike to Bike).
   sonido i, `corridorsGeoJSON`, `corridorBounds`). Un clic en la lista resalta el corredor (feature-state
   `focused`) y lo encuadra. Probado en 3 tamaños: página quieta, sin errores. En celular la hoja tapa casi
   todo el mapa al encuadrar (igual que en los rankings de estaciones).
-- Bici al rescate en la web: `src/rescue.ts` (`projection`, `riskOf`, `rescueOf` solo si se puede ayudar:
-  que acepte devoluciones si se vacía, que preste si se llena; `rescueList` por urgencia). Sección arriba
+- Bici al rescate en la web: `src/rescue.ts` (`projection`, `riskOf`, `rescueOf` solo en estaciones que prestan
+  y reciben: las que se apagan vacías siguen recibiendo, figuran fuera de servicio y mandaban a devolver
+  ahí (Parque Independencia, "Estación de Prueba"; reportado por Julián); `rescueList` por urgencia). Sección arriba
   en el panel de Actividad (hasta 5 que se vacían y 5 que se llenan, clic abre la estación) con la nota de
   acierto de `rescate.json` (se carga junto con `activity.json` para dibujar el panel una vez), y aviso
   "🦸 Bici al rescate" en el panel de estación. Probado en 3 tamaños: quieta, sin errores. Siguiente paso

@@ -61,8 +61,9 @@ export function riskOf(
 }
 
 /**
- * Si la estación necesita ayuda y se le puede dar: devolver (tiene que aceptar devoluciones) cuando se
- * vacía, retirar (tiene que prestar) cuando se llena.
+ * Si la estación necesita ayuda y se le puede dar. Tiene que prestar y recibir: una que no presta figura
+ * fuera de servicio y devolver ahí no ayuda a nadie (pasa con las que se apagan vacías, como Parque
+ * Independencia o la "Estación de Prueba").
  */
 export function rescueOf(
   status: StationStatus | undefined,
@@ -70,11 +71,8 @@ export function rescueOf(
   at: Date,
   holidays: Holidays = new Map(),
 ): Rescue | null {
-  if (!status || looksBroken(status)) return null
-  const risk = riskOf(net, status.bikes, status.docks, at, holidays)
-  if (!risk) return null
-  if (risk.need === 'bikes' ? !status.returning : !status.renting) return null
-  return risk
+  if (!status || !status.renting || !status.returning || looksBroken(status)) return null
+  return riskOf(net, status.bikes, status.docks, at, holidays)
 }
 
 export interface RescueItem extends Rescue {

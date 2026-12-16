@@ -41,11 +41,14 @@ describe('riskOf', () => {
 })
 
 describe('rescueOf', () => {
-  it('solo si se puede ayudar: devolver donde se vacía, retirar donde se llena', () => {
+  it('solo en estaciones que prestan y reciben', () => {
     const net = hourly({ 9: -6 })
     expect(rescueOf(status(2, 8), net, NINE)).toEqual({ need: 'bikes', minutes: 20 })
     expect(rescueOf(status(2, 8, { returning: false, docks: 0 }), net, NINE)).toBeNull()
     expect(rescueOf(undefined, net, NINE)).toBeNull()
+    // Vacía y sin prestar (en el mapa, fuera de servicio): no se manda a nadie a devolver ahí.
+    expect(rescueOf(status(0, 12, { renting: false }), undefined, NINE)).toBeNull()
+    expect(rescueOf(status(0, 12), undefined, NINE)).toEqual({ need: 'bikes', minutes: 0 })
   })
 })
 

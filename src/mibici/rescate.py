@@ -122,7 +122,7 @@ def evaluate(days: Mapping[date, list[Observation]], holidays: Container[date] =
                 continue
             last = at
             for sid, obs in stations.items():
-                if not obs.renting or obs.bikes == 0 or obs.docks == 0:
+                if not (obs.renting and obs.returning) or obs.bikes == 0 or obs.docks == 0:
                     continue
                 samples += 1
                 alert = risk(nets.get(sid), obs.bikes, obs.docks, at, holidays)
