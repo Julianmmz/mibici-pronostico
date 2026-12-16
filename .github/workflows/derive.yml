@@ -26,7 +26,7 @@ jobs:
       - run: uv run --group modelo python -m mibici.model
       - name: Commitear
         run: |
-          git add data/derived data/feriados.csv data/clima data/ciclovias.geojson
+          git add data/derived data/feriados.csv data/clima data/ciclovias.geojson data/calles.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

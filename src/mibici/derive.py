@@ -6,7 +6,7 @@ llama a este módulo después de cada observación y acá se decide qué recalcu
 
 - perfiles del día típico, actividad, evaluación y clima: si tienen más de 55 minutos;
 - feriados: una vez por día, en la primera actualización después de las 6 de la mañana argentina;
-- ciclovías (OpenStreetMap): si el archivo tiene más de una semana;
+- ciclovías (OpenStreetMap): si el archivo tiene más de una semana; calles, si tiene más de un mes;
 - pronóstico (si ya hay un modelo entrenado con `mibici.train`): en cada observación.
 
 Uso: python -m mibici.derive [--forzar] [--datos carpeta]
@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .activity import write_activity
+from .calles import update_streets
 from .ciclovias import update_bike_lanes
 from .clima import update_weather
 from .evaluate import write_evaluation
@@ -31,6 +32,7 @@ from .store import ARGENTINA
 MAX_AGE = timedelta(minutes=55)
 HOLIDAYS_HOUR = 6  # hora argentina
 BIKE_LANES_MAX_AGE = timedelta(days=7)
+STREETS_MAX_AGE = timedelta(days=30)
 
 
 def generated_at(path: Path) -> datetime | None:
@@ -78,6 +80,14 @@ def run(data_dir: Path, now: datetime, force: bool = False) -> list[str]:
             Exception
         ) as error:  # sin Overpass, quedan las ciclovías que había (se reintenta en 1 h)
             print(f"No se pudieron actualizar las ciclovías: {error}", file=sys.stderr)
+    if force or is_stale(data_dir / "calles.json", now, STREETS_MAX_AGE):
+        try:
+            update_streets(data_dir, now)
+            done.append("calles")
+        except (
+            Exception
+        ) as error:  # sin Overpass, quedan las calles que había (se reintenta en 1 h)
+            print(f"No se pudieron actualizar las calles: {error}", file=sys.stderr)
     write_profiles(data_dir)
     done.append("perfiles")
     write_activity(data_dir)

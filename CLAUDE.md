@@ -76,6 +76,10 @@ operador, Bike to Bike).
   Argentina, por eso OSM. Desde `derive`, si el archivo tiene más de 7 días; si Overpass responde vacío no
   pisa. **Desde este entorno de Claude Overpass corta la conexión**: probar en Actions (derive.yml). BRouter
   (perfil "safety") responde 403 a clientes externos: descartado.
+- `src/mibici/calles.py`: red de calles ciclables de OSM (Overpass, rectángulo de las estaciones + ~1,5 km)
+  como grafo compacto en `data/calles.json` (esquinas, cuadras con metros, sentido para bici, tipo de
+  ciclovía reutilizando `ciclovias.kind`, nombre y puntos intermedios). Desde `derive` una vez por mes. Base
+  del análisis "dónde faltan ciclovías" (en curso).
 - `src/mibici/activity.py`: actividad estimada (el feed no tiene viajes ni ids de bicis). Entre fotos
   seguidas (≤10 min) el cambio de bicis por estación (habilitadas + fuera de servicio, así una bici que se
   rompe no cuenta como préstamo) da préstamos y devoluciones; un cambio de 6 o más es reposición con camión
