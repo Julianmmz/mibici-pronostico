@@ -61,6 +61,11 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
   sobre datos de OpenStreetMap. Si el servidor de recorridos falla, se dibuja la línea recta con el tiempo
   estimado. Nominatim encuentra bien lugares ("Monumento a la Bandera") y direcciones cargadas en OSM; muchas
   alturas de Rosario no lo están, y las esquinas ("Oroño y Rioja") no las encuentra.
+- **Actividad:** cuántas bicis hay en la calle ahora (≈ flota − bicis en estaciones), un día típico de
+  bicis en la calle con el pico marcado, préstamos por día y las estaciones que más prestan y reciben (cada
+  una lleva a su panel, que también muestra cuántas presta y recibe por día). El feed no publica viajes:
+  se estima comparando el estado de cada estación entre fotos seguidas, sin contar las reposiciones con
+  camión. Es un mínimo, y "en la calle" incluye las bicis en el taller (`?actividad`).
 - El estado se refleja en la URL (`?modo=dejar&estacion=12`) para compartir un link directo.
 - Los estados no dependen solo del color: cada estación lleva su número y cada estado su etiqueta.
 - **Clima:** temperatura y estado del tiempo en la barra de arriba, con aviso si se viene lluvia en las

@@ -145,6 +145,13 @@ operador, Bike to Bike).
   el recorrido, `renderTrip(true)` redibuja con el plan ya calculado (no recalcula ni vuelve a pedir); al
   cargar las ciclovías, un viaje ya armado pide su recorrido una sola vez más. Probado: el panel se dibuja 3
   veces al cargar y después queda quieto; 6 pedidos de recorrido por viaje.
+- Actividad: `src/activity.ts` (lógica pura con tests: `bikesOut` = flota − bicis estacionadas
+  habilitadas o no, `topStations`, `peakBucket`) sobre `data/derived/activity.json`, que se pide después de
+  lo principal. Botón "📊 Actividad" en la barra (`?actividad`, cierra el viaje y al revés): bicis en la calle
+  ahora, gráfico del día típico (`renderActivityChart` en `chart.ts`, una serie con área suave y "ahora"),
+  préstamos por día y top 8 que más prestan/reciben con barra fina; un clic abre la estación con "←
+  Actividad" para volver. El panel de estación suma "presta ≈ X y recibe ≈ Y por día". Probado con el build
+  de producción en 4 tamaños: página quieta, panel dibujado una vez, sin errores.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
   `web/` (Pages configurado con fuente "GitHub Actions"). Los datos no necesitan redeploy.
 

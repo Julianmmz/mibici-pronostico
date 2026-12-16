@@ -806,3 +806,58 @@ main {
     font-size: 9px;
   }
 }
+
+/* Vista de actividad */
+.chart .series-area {
+  fill: var(--series);
+  opacity: 0.12;
+}
+
+.back {
+  margin: -4px 0 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--series);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rank {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.rank button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 10px;
+  width: 100%;
+  padding: 6px 0 7px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rank button:hover .rank-name {
+  text-decoration: underline;
+}
+
+.rank-value {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--series);
+}

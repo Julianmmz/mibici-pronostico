@@ -248,3 +248,159 @@ function dataTable(
     <tbody>${rows || '<tr><td colspan="3">Sin datos todavía</td></tr>'}</tbody></table>`
   return details
 }
+
+export interface ActivityChartOptions {
+  /** Bicis en la calle en promedio por franja. */
+  inUse: (number | null)[]
+  /** Préstamos por franja (para el tooltip y la tabla). */
+  departures: (number | null)[]
+  bucketMinutes: number
+  nowBucket: number
+  nowValue: number | null
+}
+
+/** Gráfico del día típico de bicis en la calle: una sola serie, con "ahora" marcado. */
+export function renderActivityChart(container: HTMLElement, opts: ActivityChartOptions): void {
+  const { inUse, departures, bucketMinutes, nowBucket, nowValue } = opts
+  const buckets = inUse.length
+  const top = Math.max(...inUse.map((v) => v ?? 0), nowValue ?? 0, 1)
+  // Eje con números redondos: tope en múltiplo de 50.
+  const maxY = Math.ceil(top / 50) * 50
+  const plotW = W - PAD.left - PAD.right
+  const plotH = H - PAD.top - PAD.bottom
+  const x = (i: number) => PAD.left + ((i + 0.5) / buckets) * plotW
+  const y = (v: number) => PAD.top + plotH - (v / maxY) * plotH
+
+  container.replaceChildren()
+  container.classList.add('chart')
+  const svg = el('svg', {
+    viewBox: `0 0 ${W} ${H}`,
+    role: 'img',
+    'aria-label': 'Bicis en la calle a lo largo de un día típico',
+  })
+
+  for (const v of [0, maxY / 2, maxY]) {
+    svg.append(
+      el('line', {
+        x1: PAD.left,
+        x2: W - PAD.right,
+        y1: y(v),
+        y2: y(v),
+        class: v === 0 ? 'baseline' : 'grid',
+        'stroke-width': 1,
+      }),
+    )
+    const label = el('text', { x: PAD.left - 6, y: y(v) + 3.5, 'text-anchor': 'end', class: 'axis' })
+    label.textContent = String(v)
+    svg.append(label)
+  }
+  for (const h of [0, 6, 12, 18, 24]) {
+    const label = el('text', {
+      x: PAD.left + (h / 24) * plotW,
+      y: H - 6,
+      'text-anchor': 'middle',
+      class: 'axis',
+    })
+    label.textContent = `${h} h`
+    svg.append(label)
+  }
+
+  // Área suave bajo la línea y la línea, cortadas donde no hay datos.
+  let run: [number, number][] = []
+  const flush = () => {
+    if (run.length > 1) {
+      const line = run.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')
+      const area = `${line}L${x(run[run.length - 1][0]).toFixed(1)},${y(0)}L${x(run[0][0]).toFixed(1)},${y(0)}Z`
+      svg.append(el('path', { d: area, class: 'series-area' }))
+      svg.append(
+        el('path', {
+          d: line,
+          class: 'series',
+          'stroke-width': 2,
+          'stroke-linejoin': 'round',
+          'stroke-linecap': 'round',
+        }),
+      )
+    } else if (run.length === 1) {
+      svg.append(el('circle', { cx: x(run[0][0]), cy: y(run[0][1]), r: 2.5, class: 'series-dot' }))
+    }
+    run = []
+  }
+  inUse.forEach((v, i) => (v === null ? flush() : run.push([i, v])))
+  flush()
+
+  svg.append(
+    el('line', {
+      x1: x(nowBucket),
+      x2: x(nowBucket),
+      y1: PAD.top,
+      y2: PAD.top + plotH,
+      class: 'now-line',
+      'stroke-width': 1,
+      'stroke-dasharray': '3 3',
+    }),
+  )
+  if (nowValue !== null) {
+    svg.append(
+      el('circle', { cx: x(nowBucket), cy: y(nowValue), r: 4.5, class: 'now-dot', 'stroke-width': 2 }),
+    )
+    const right = nowBucket > buckets * 0.75
+    const label = el('text', {
+      x: x(nowBucket) + (right ? -8 : 8),
+      y: Math.max(PAD.top + 8, y(nowValue) - 8),
+      'text-anchor': right ? 'end' : 'start',
+      class: 'now-label',
+    })
+    label.textContent = `ahora: ${nowValue}`
+    svg.append(label)
+  }
+
+  const cross = el('line', {
+    y1: PAD.top,
+    y2: PAD.top + plotH,
+    class: 'cross',
+    'stroke-width': 1,
+    opacity: 0,
+  })
+  const hit = el('rect', { x: PAD.left, y: 0, width: plotW, height: H, fill: 'transparent' })
+  svg.append(cross, hit)
+
+  const tooltip = document.createElement('div')
+  tooltip.className = 'tooltip'
+  tooltip.hidden = true
+  const show = (clientX: number) => {
+    const box = svg.getBoundingClientRect()
+    const sx = ((clientX - box.left) / box.width) * W
+    const i = Math.min(buckets - 1, Math.max(0, Math.floor(((sx - PAD.left) / plotW) * buckets)))
+    cross.setAttribute('x1', String(x(i)))
+    cross.setAttribute('x2', String(x(i)))
+    cross.setAttribute('opacity', '0.35')
+    tooltip.innerHTML = `<strong>${formatBucket(i, bucketMinutes)}–${formatBucket(i + 1, bucketMinutes)}</strong><br>
+      En la calle: ${num(inUse[i])} bicis<br>
+      Préstamos: ${num(departures[i])}`
+    tooltip.hidden = false
+    const px = (x(i) / W) * box.width
+    tooltip.style.left = `${Math.min(Math.max(px, 70), box.width - 70)}px`
+  }
+  hit.addEventListener('pointermove', (e) => show(e.clientX))
+  hit.addEventListener('pointerdown', (e) => show(e.clientX))
+  hit.addEventListener('pointerleave', () => {
+    cross.setAttribute('opacity', '0')
+    tooltip.hidden = true
+  })
+
+  const details = document.createElement('details')
+  details.className = 'table-view'
+  const rows = inUse
+    .map((v, i) => ({ i, v, d: departures[i] }))
+    .filter((r) => r.v !== null)
+    .map(
+      (r) => `<tr><td>${formatBucket(r.i, bucketMinutes)}</td><td>${num(r.v)}</td><td>${num(r.d)}</td></tr>`,
+    )
+    .join('')
+  details.innerHTML = `<summary>Ver datos en tabla</summary>
+    <table><thead><tr><th>Desde</th><th>Bicis en la calle</th><th>Préstamos</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="3">Sin datos todavía</td></tr>'}</tbody></table>`
+
+  container.append(svg, tooltip, details)
+}

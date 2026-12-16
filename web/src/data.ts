@@ -3,6 +3,7 @@
  * recolector commitea en el repo, servidos por raw.githubusercontent.com (que sí permite CORS).
  */
 import type { FeatureCollection } from 'geojson'
+import type { Activity } from './activity'
 import type { WeatherHour } from './weather'
 
 export type DayType = 'habil' | 'sabado' | 'domingo'
@@ -187,6 +188,14 @@ export function parseWeather(rows: Record<string, string>[]): WeatherHour[] {
 export async function loadProfiles(): Promise<Profiles | null> {
   try {
     return (await (await get('derived/profiles.json')).json()) as Profiles
+  } catch {
+    return null
+  }
+}
+
+export async function loadActivity(): Promise<Activity | null> {
+  try {
+    return (await (await get('derived/activity.json')).json()) as Activity
   } catch {
     return null
   }

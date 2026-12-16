@@ -12,10 +12,12 @@ import {
 } from 'maplibre-gl'
 // MapLibre busca su worker al lado de su propio archivo; al empaquetar con Vite hay que decirle dónde quedó.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { renderDayChart } from './chart'
+import { bikesOut, peakBucket, topStations, type Activity, type Ranked } from './activity'
+import { renderActivityChart, renderDayChart } from './chart'
 import { currentTheme, initTheme, type Theme } from './theme'
 import { currentHour, describeCode, formatHour, isRainy, rainAhead, type WeatherHour } from './weather'
 import {
+  loadActivity,
   loadBikeLanes,
   loadHolidays,
   loadLive,
@@ -31,6 +33,7 @@ import {
   available,
   bucketOf,
   dayTypeOf,
+  formatBucket,
   formatDistance,
   holidayOf,
   level,
@@ -124,6 +127,9 @@ interface AppState {
   weather: WeatherHour[] | null
   selected: number | null
   userLocation: { lat: number; lon: number } | null
+  /** Vista de actividad: datos (llegan después de lo principal) y si está abierta. */
+  activity: Activity | null
+  showActivity: boolean
   /** Planificador de viaje: activo, y los puntos de salida y llegada que se marcaron. */
   trip: { active: boolean; origin: TripPoint | null; destination: TripPoint | null }
 }
@@ -144,6 +150,8 @@ const state: AppState = {
   weather: null,
   selected: Number(params.get('estacion')) || null,
   userLocation: null,
+  activity: null,
+  showActivity: params.has('actividad') && !params.has('desde') && !params.has('viaje'),
   trip: {
     active: params.has('desde') || params.has('viaje'),
     origin: atPoint(parsePoint(params.get('desde'))),
@@ -301,6 +309,7 @@ function updateUrl() {
   const params = new URLSearchParams()
   if (state.mode === 'dejar') params.set('modo', 'dejar')
   if (state.selected) params.set('estacion', String(state.selected))
+  if (state.showActivity) params.set('actividad', '')
   const { trip } = state
   if (trip.active && !trip.origin) params.set('viaje', '')
   if (trip.active && trip.origin) params.set('desde', formatPoint(trip.origin))
@@ -382,6 +391,10 @@ function renderPanel() {
     return
   }
   const station = state.stations.find((s) => s.id === state.selected)
+  if (!station && state.showActivity) {
+    renderActivity()
+    return
+  }
   if (!station) {
     panel.classList.remove('open')
     renderIntro()
@@ -399,8 +412,10 @@ function renderPanel() {
     off: 'Fuera de servicio',
   }
 
+  const moves = state.activity?.stations[String(station.id)]
   panelBody.innerHTML = `
     <button class="close" aria-label="Cerrar">×</button>
+    ${state.showActivity ? '<button class="back">← Actividad</button>' : ''}
     <h2>${station.name}</h2>
     <p class="muted">${station.address} · ${station.capacity} anclajes</p>
     <div class="now">
@@ -413,9 +428,21 @@ function renderPanel() {
             }</p>`
           : ''
       }
+      ${
+        moves
+          ? `<p class="muted">Por día presta ≈ ${Math.round(moves.departures)} bicis y recibe ≈ ${Math.round(
+              moves.arrivals,
+            )} (estimado).</p>`
+          : ''
+      }
     </div>
     <section id="typical"></section>`
-  panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = () => select(null)
+  panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = () => {
+    if (state.showActivity) setActivity(false)
+    select(null)
+  }
+  const back = panelBody.querySelector<HTMLButtonElement>('.back')
+  if (back) back.onclick = () => select(null)
 
   const typical = panelBody.querySelector<HTMLElement>('#typical')!
   const profiles = state.profiles
@@ -452,6 +479,102 @@ function renderPanel() {
     nowBucket: bucketOf(now, profiles.bucketMinutes),
     nowValue: status && lvl !== 'off' ? available(status, state.mode) : null,
   })
+}
+
+function setActivity(show: boolean) {
+  if (show && state.trip.active) endTrip()
+  state.showActivity = show
+  $('#activity').setAttribute('aria-pressed', String(show))
+  if (show && state.selected) select(null)
+  else {
+    updateUrl()
+    renderPanel()
+  }
+}
+
+const formatInt = (n: number) => Math.round(n).toLocaleString('es-AR')
+
+function renderActivity() {
+  panel.classList.add('open')
+  const a = state.activity
+  const close = '<button class="close" aria-label="Cerrar">×</button>'
+  if (!a || !a.fleet) {
+    panelBody.innerHTML = `${close}<h2>Actividad</h2>
+      <p class="muted">${a ? 'Todavía no hay datos suficientes.' : 'Cargando…'}</p>`
+  } else {
+    const now = new Date()
+    const kind = dayTypeOf(now, state.holidays)
+    const typical = a.typical[kind]
+    const nowBucket = bucketOf(now, a.bucketMinutes)
+    const out = state.live ? bikesOut(a.fleet, state.live.stations.values()) : null
+    const usual = typical?.inUse[nowBucket] ?? null
+    const peak = typical ? peakBucket(typical.inUse) : null
+    const days = Math.max(1, Math.round(a.observedDays))
+    const lend = topStations(a, 'departures', 8)
+    const take = topStations(a, 'arrivals', 8)
+    const scale = Math.max(...lend.map((r) => r.perDay), ...take.map((r) => r.perDay), 1)
+
+    panelBody.innerHTML = `${close}
+      <h2>Actividad</h2>
+      <p class="muted">Estimada con el estado de las estaciones cada 5 minutos, últimos ${days} ${
+        days === 1 ? 'día' : 'días'
+      }.</p>
+      <div class="now">
+        <div class="big">≈ <strong>${out === null ? '–' : formatInt(out)}</strong> bicis en la calle ahora</div>
+        <p class="muted">De una flota de ~${formatInt(a.fleet)}${
+          usual !== null ? `. Un ${DAY_LABEL[kind]} a esta hora suele haber ~${formatInt(usual)}` : ''
+        }.</p>
+      </div>
+      ${
+        typical
+          ? `<h3>Un ${DAY_LABEL[kind]} típico</h3>
+             ${
+               peak !== null
+                 ? `<p>El pico es entre las <strong>${formatBucket(peak, a.bucketMinutes)}</strong> y las
+                    <strong>${formatBucket(peak + 1, a.bucketMinutes)}</strong>, con ~${formatInt(
+                      typical.inUse[peak]!,
+                    )} bicis en la calle.</p>`
+                 : ''
+             }
+             <div id="activity-chart"></div>`
+          : ''
+      }
+      <p>Se hacen al menos <strong>${formatInt(a.departuresPerDay)}</strong> préstamos por día.</p>
+      <h3>Dónde más se presta</h3>
+      ${rankList(lend, scale)}
+      <h3>Dónde más se devuelve</h3>
+      ${rankList(take, scale)}
+      <p class="note">Cómo se calcula: el feed oficial no publica viajes ni dónde está cada bici, así que
+        comparamos cuántas bicis tiene cada estación entre una foto y la siguiente. Es un mínimo: si en esos
+        5 minutos alguien retira y otro devuelve en la misma estación, no se ve. Los cambios de 6 bicis o más
+        son reposiciones con camión y no cuentan. "En la calle" incluye las que están en el taller.</p>`
+    const chart = panelBody.querySelector<HTMLElement>('#activity-chart')
+    if (chart && typical)
+      renderActivityChart(chart, {
+        inUse: typical.inUse,
+        departures: typical.departures,
+        bucketMinutes: a.bucketMinutes,
+        nowBucket,
+        nowValue: out,
+      })
+    panelBody.querySelectorAll<HTMLButtonElement>('.rank button').forEach((b) => {
+      b.onclick = () => select(Number(b.dataset.id))
+    })
+  }
+  panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = () => setActivity(false)
+}
+
+function rankList(rows: Ranked[], scale: number): string {
+  const name = (id: number) => state.stations.find((s) => s.id === id)?.name ?? `Estación ${id}`
+  return `<ol class="rank">${rows
+    .map(
+      (r) => `<li><button data-id="${r.id}">
+        <span class="rank-name">${escapeHtml(name(r.id))}</span>
+        <span class="rank-value">${formatInt(r.perDay)} por día</span>
+        <i class="rank-bar" style="width:${((r.perDay / scale) * 100).toFixed(1)}%"></i>
+      </button></li>`,
+    )
+    .join('')}</ol>`
 }
 
 function renderIntro() {
@@ -537,7 +660,7 @@ async function refreshLive() {
     refreshMap()
     renderSummary()
     const typing = state.trip.active && !(state.trip.origin && state.trip.destination)
-    if ((state.selected || state.trip.active) && !typing) renderPanel()
+    if ((state.selected || state.trip.active || state.showActivity) && !typing) renderPanel()
   } catch (err) {
     $('#summary').innerHTML = `<span class="error">No se pudo actualizar (${(err as Error).message})</span>`
   }
@@ -596,6 +719,10 @@ function cursor(): string {
 }
 
 function startTrip() {
+  if (state.showActivity) {
+    state.showActivity = false
+    $('#activity').setAttribute('aria-pressed', 'false')
+  }
   if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: false })
   state.selected = null
   state.trip.active = true
@@ -959,6 +1086,8 @@ async function start() {
   $('#locate').onclick = locate
   $('#theme').onclick = theme.toggle
   $('#trip').onclick = () => (state.trip.active ? endTrip() : startTrip())
+  $('#activity').onclick = () => setActivity(!state.showActivity)
+  $('#activity').setAttribute('aria-pressed', String(state.showActivity))
   renderThemeButton()
   renderLegend()
   setMode(state.mode)
@@ -1010,8 +1139,14 @@ async function start() {
       setRoute(tripPlan)
     }
   })
+  // La actividad también llega aparte: solo hace falta para su vista y una línea del panel de estación.
+  void loadActivity().then((activity) => {
+    state.activity = activity
+    if (state.showActivity || state.selected) renderPanel()
+  })
   if (state.trip.active) startTrip()
   else if (state.selected) select(state.selected)
+  else if (state.showActivity) renderPanel()
 
   setInterval(refreshLive, REFRESH_MS)
 }
