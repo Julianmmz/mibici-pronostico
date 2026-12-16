@@ -141,6 +141,15 @@ Con la primera semana de datos: ~2.700 viajes por día y dos tercios de los kil�
 ciclovía. Encabezan Bulevar Oroño al norte de Pellegrini (sin ciclovía cargada en OpenStreetMap), Córdoba
 entre Avellaneda y Paraguay y la Avenida Belgrano. Es una estimación del camino más corto, no un conteo.
 
+### Bici al rescate
+
+Como Bike Angels de Citi Bike: la vista de actividad muestra qué estaciones se están por quedar sin bicis
+(si terminás tu viaje cerca, devolvé ahí) y cuáles se están llenando (si salís de por ahí, retirá de esa),
+y el panel de cada estación avisa lo mismo. La regla es simple: las bicis de ahora más lo que la estación
+suele ganar o perder en la próxima hora. `mibici.rescate` mide cada día qué tan seguido acierta dejando
+afuera un día por vez: con los primeros dos días hábiles, cuando avisa que una estación se vacía acierta
+el 32 % de las veces y anticipa un tercio de los casos, contra 1,7 % al azar.
+
 ## Datos
 
 | Archivo                            | Contenido                                                             |
@@ -150,6 +159,7 @@ entre Avellaneda y Paraguay y la Avenida Belgrano. Es una estimación del camino
 | `data/state.json`                  | Último estado conocido, para detectar cambios.                        |
 | `data/derived/profiles.json`       | Día típico por estación (lo genera `mibici.profiles`).                |
 | `data/derived/activity.json`       | Actividad de los últimos 7 días: préstamos y devoluciones por estación, bicis en la calle por franja (lo genera `mibici.activity`). |
+| `data/derived/rescate.json`       | Qué tan seguido aciertan los avisos de "Bici al rescate" (lo genera `mibici.rescate`). |
 | `data/derived/corredores.json`     | Corredores sin ciclovía con más viajes estimados (lo genera `mibici.corredores`). |
 | `data/calles.json`                 | Calles ciclables de OpenStreetMap como grafo (lo genera `mibici.calles`). |
 | `data/derived/model.json`          | Modelo (árboles) y su evaluación contra los métodos de referencia (lo genera `mibici.train`). |
@@ -179,6 +189,7 @@ uv run python -m mibici.evaluate   # evalúa los métodos de pronóstico e impri
 uv run python -m mibici.clima      # clima reciente y pronóstico (--desde/--hasta para completar historial)
 uv run python -m mibici.ciclovias  # ciclovías de OpenStreetMap
 uv run python -m mibici.activity   # actividad estimada de los últimos 7 días
+uv run python -m mibici.rescate    # evalúa los avisos de "Bici al rescate"
 uv run python -m mibici.corredores # dónde faltan ciclovías (necesita calles.json y activity.json)
 uv run --group modelo python -m mibici.train  # entrena y evalúa el modelo (necesita LightGBM)
 uv run python -m mibici.model      # pronóstico desde la última observación
@@ -210,6 +221,8 @@ npm run build
 - [x] Ciclovías en el mapa y recorridos que las prefieren cuando vale la pena.
 - [x] Análisis de dónde faltan ciclovías (viajes estimados).
 - [x] Corredores sin ciclovía en el mapa (vista de actividad).
+- [x] Bici al rescate: dónde devolver o retirar para equilibrar el sistema.
+- [ ] Bici al rescate en el planificador de viaje.
 - [ ] Pronóstico en el mapa.
 - [ ] Alertas: "avisame si mi estación se está quedando sin bicis".
 

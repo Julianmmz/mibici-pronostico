@@ -28,6 +28,7 @@ from .evaluate import write_evaluation
 from .feriados import update_holidays
 from .model import write_forecast
 from .profiles import write_profiles
+from .rescate import write_rescue
 from .store import ARGENTINA
 
 MAX_AGE = timedelta(minutes=55)
@@ -35,6 +36,7 @@ HOLIDAYS_HOUR = 6  # hora argentina
 BIKE_LANES_MAX_AGE = timedelta(days=7)
 STREETS_MAX_AGE = timedelta(days=30)
 CORRIDORS_MAX_AGE = timedelta(days=1)
+RESCUE_MAX_AGE = timedelta(days=1)
 
 
 def generated_at(path: Path) -> datetime | None:
@@ -101,6 +103,13 @@ def run(data_dir: Path, now: datetime, force: bool = False) -> list[str]:
                 done.append("corredores")
         except Exception as error:
             print(f"No se pudieron calcular los corredores: {error}", file=sys.stderr)
+    # Qué tan seguido aciertan los avisos de "Bici al rescate": cambia con cada día nuevo.
+    if force or is_stale(data_dir / "derived" / "rescate.json", now, RESCUE_MAX_AGE):
+        try:
+            write_rescue(data_dir)
+            done.append("rescate")
+        except Exception as error:
+            print(f"No se pudo evaluar el rescate: {error}", file=sys.stderr)
     if write_evaluation(data_dir) is not None:
         done.append("evaluación")
     return done

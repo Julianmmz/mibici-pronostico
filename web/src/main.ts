@@ -24,6 +24,7 @@ import {
   type StationFlow,
 } from './activity'
 import { renderActivityChart, renderDayChart } from './chart'
+import { rescueList, rescueOf, rescueText, type RescueItem, type RescueReport } from './rescue'
 import { betweenText, corridorBounds, corridorsGeoJSON, type Corridors } from './corridors'
 import { currentTheme, initTheme, type Theme } from './theme'
 import { currentHour, describeCode, formatHour, isRainy, rainAhead, type WeatherHour } from './weather'
@@ -31,6 +32,7 @@ import {
   loadActivity,
   loadBikeLanes,
   loadCorridors,
+  loadRescue,
   loadHolidays,
   loadLive,
   loadProfiles,
@@ -161,6 +163,8 @@ interface AppState {
   showActivity: boolean
   /** Dónde faltan ciclovías: se muestra en la vista de actividad. */
   corridors: Corridors | null
+  /** Qué tan seguido aciertan los avisos de "Bici al rescate". */
+  rescue: RescueReport | null
   /** Planificador de viaje: activo, y los puntos de salida y llegada que se marcaron. */
   trip: { active: boolean; origin: TripPoint | null; destination: TripPoint | null }
 }
@@ -183,6 +187,7 @@ const state: AppState = {
   userLocation: null,
   activity: null,
   corridors: null,
+  rescue: null,
   showActivity: params.has('actividad') && !params.has('desde') && !params.has('viaje'),
   trip: {
     active: params.has('desde') || params.has('viaje'),
@@ -530,6 +535,7 @@ function renderPanel() {
   }
 
   const moves = state.activity?.stations[String(station.id)]
+  const rescue = rescueOf(status, moves?.net, now, state.holidays)
   panelBody.innerHTML = `
     <button class="close" aria-label="Cerrar">×</button>
     ${state.showActivity ? '<button class="back">← Actividad</button>' : ''}
@@ -553,6 +559,7 @@ function renderPanel() {
           : ''
       }
     </div>
+    ${rescue ? `<p class="rescue">🦸 <strong>Bici al rescate:</strong> ${rescueAdvice(rescue)}</p>` : ''}
     <section id="typical"></section>`
   panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = () => {
     if (state.showActivity) setActivity(false)
@@ -647,6 +654,7 @@ function renderActivity() {
           usual !== null ? `. Un ${DAY_LABEL[kind]} a esta hora suele haber ~${formatInt(usual)}` : ''
         }.</p>
       </div>
+      ${rescueSection(now)}
       ${
         typical
           ? `<h3>Un ${DAY_LABEL[kind]} típico</h3>
@@ -682,7 +690,7 @@ function renderActivity() {
         nowBucket,
         nowValue: out,
       })
-    panelBody.querySelectorAll<HTMLButtonElement>('.rank button[data-id]').forEach((b) => {
+    panelBody.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
       b.onclick = () => select(Number(b.dataset.id))
     })
     panelBody.querySelectorAll<HTMLButtonElement>('.rank button[data-corridor]').forEach((b) => {
@@ -693,6 +701,50 @@ function renderActivity() {
 }
 
 const SHOWN_CORRIDORS = 8
+const SHOWN_RESCUES = 5
+
+/** Qué hacer para ayudar a una estación, en una frase. */
+function rescueAdvice(r: RescueItem | { need: 'bikes' | 'docks'; minutes: number }): string {
+  const when = r.minutes === 0 ? rescueText(r) : `a este ritmo ${rescueText(r)}`
+  return r.need === 'bikes'
+    ? `${when}. Si terminás tu viaje cerca, devolvé tu bici acá.`
+    : `${when}. Si salís de por acá, llevate una de esta.`
+}
+
+function rescueSection(now: Date): string {
+  if (!state.activity || !state.live) return ''
+  const all = rescueList(state.stations, state.live.stations, state.activity, now, state.holidays)
+  const list = (need: 'bikes' | 'docks') => {
+    const items = all.filter((r) => r.need === need).slice(0, SHOWN_RESCUES)
+    if (!items.length) return '<p class="muted">Ninguna por ahora.</p>'
+    return `<ol class="rank rescue-list">${items
+      .map(
+        (r) => `<li><button data-id="${r.station.id}">
+          <span class="rank-name">${escapeHtml(r.station.name)}</span>
+          <span class="rank-value">${
+            r.minutes === 0 ? (need === 'bikes' ? 'vacía' : 'llena') : `~${r.minutes} min`
+          }</span>
+        </button></li>`,
+      )
+      .join('')}</ol>`
+  }
+  const score = state.rescue?.bikes
+  const accuracy =
+    score?.precision != null && score.baseRate
+      ? ` Con los datos de ${state.rescue!.testedDays.length} ${
+          state.rescue!.testedDays.length === 1 ? 'día' : 'días'
+        }, cuando avisa que una estación se vacía acierta ${Math.round(score.precision * 10)} de cada 10
+        veces (al azar sería ${(score.baseRate * 10).toLocaleString('es-AR', { maximumFractionDigits: 1 })}).`
+      : ''
+  return `<h3>🦸 Bici al rescate</h3>
+    <p>Ayudá a que no falten bicis ni lugares, sin esperar al camión.</p>
+    <h4>Se están quedando sin bicis: devolvé acá</h4>
+    ${list('bikes')}
+    <h4>Se están llenando: retirá de acá</h4>
+    ${list('docks')}
+    <p class="note">Cómo se calcula: las bicis de ahora más lo que suele ganar o perder la estación en la
+      próxima hora (préstamos y devoluciones de los últimos días, sin el camión). El tiempo es a este ritmo.${accuracy}</p>`
+}
 
 function corridorSection(): string {
   const data = state.corridors
@@ -1342,8 +1394,10 @@ async function start() {
     }
   })
   // La actividad también llega aparte: solo hace falta para su vista y una línea del panel de estación.
-  void loadActivity().then((activity) => {
+  // Junto con lo que aciertan los avisos de "Bici al rescate", así el panel se dibuja una vez.
+  void Promise.all([loadActivity(), loadRescue()]).then(([activity, rescue]) => {
     state.activity = activity
+    state.rescue = rescue
     if (state.showActivity) refreshMap()
     if (state.showActivity || state.selected) renderPanel()
   })

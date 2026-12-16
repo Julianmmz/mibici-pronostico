@@ -89,6 +89,15 @@ operador, Bike to Bike).
   ~5 s; desde `derive` una vez por día. Salida `data/derived/corredores.json` (~20 KB, top 15 con
   geometría). Primer resultado: ~2.700 viajes/día, 67 % de los km por ciclovía; arriba Oroño al norte de
   Pellegrini (en OSM la bicisenda llega solo hasta Pellegrini: confirmar con Julián), Córdoba, Belgrano.
+- `src/mibici/rescate.py`: "Bici al rescate" (como Bike Angels de Citi Bike). Regla: bicis de ahora +
+  `net` de `activity.json` de la próxima hora en pasos de 5 min; si baja de 0,5 antes de 60 min "se
+  vacía" (devolvé acá), si pasa de total − 0,5 "se llena" (retirá de acá); ya vacía/llena sin recuperarse
+  = 0 min. `evaluate` deja un día afuera por vez (net con los otros días, solo si hay de su tipo), momentos
+  cada 10 min de 7 a 22 h ART, estaciones no vacías ni llenas; acierto = llega a 0 en la hora. Primer
+  resultado (2 días hábiles): "se vacía" acierta 32 % y anticipa 36 % (al azar 1,7 %); "se llena" 31 % y
+  22 % (al azar 0,8 %). Probados antes: "bicis ≤ 2" (20 %/53–69 %) y combinaciones; no tunear con 2 días.
+  `data/derived/rescate.json`, desde `derive` una vez por día (~0,7 s). La web repite la regla en
+  `web/src/rescue.ts` con el estado en vivo (mismos casos de prueba en los dos lados).
 - `src/mibici/activity.py`: actividad estimada (el feed no tiene viajes ni ids de bicis). Entre fotos
   seguidas (≤10 min) el cambio de bicis por estación (habilitadas + fuera de servicio, así una bici que se
   rompe no cuenta como préstamo) da préstamos y devoluciones; un cambio de 6 o más es reposición con camión
@@ -117,7 +126,7 @@ operador, Bike to Bike).
   como variable, mostrarlo en la web donde `useful`.
 - `src/mibici/derive.py`: **el cron de GitHub no dispara en este repo** (cero corridas `schedule`), así que
   la recolección llama a `mibici.derive` después de cada observación: clima + perfiles + actividad +
-  evaluación si tienen más de 55 min, corredores una vez por día, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
+  evaluación si tienen más de 55 min, corredores y rescate una vez por día, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
   `.github/workflows/derive.yml` (manual) fuerza todo con `--forzar`.
 - `.github/workflows/ci.yml`: job `python` (ruff + pytest) y job `web` (prettier, vitest, build), ignorando
   commits de datos.
@@ -198,6 +207,12 @@ operador, Bike to Bike).
   sonido i, `corridorsGeoJSON`, `corridorBounds`). Un clic en la lista resalta el corredor (feature-state
   `focused`) y lo encuadra. Probado en 3 tamaños: página quieta, sin errores. En celular la hoja tapa casi
   todo el mapa al encuadrar (igual que en los rankings de estaciones).
+- Bici al rescate en la web: `src/rescue.ts` (`projection`, `riskOf`, `rescueOf` solo si se puede ayudar:
+  que acepte devoluciones si se vacía, que preste si se llena; `rescueList` por urgencia). Sección arriba
+  en el panel de Actividad (hasta 5 que se vacían y 5 que se llenan, clic abre la estación) con la nota de
+  acierto de `rescate.json` (se carga junto con `activity.json` para dibujar el panel una vez), y aviso
+  "🦸 Bici al rescate" en el panel de estación. Probado en 3 tamaños: quieta, sin errores. Siguiente paso
+  (después de que Julián lo pruebe): que el planificador sugiera devolver donde ayuda.
 - **`refreshMap` encadena los `setData`**: dos seguidos (datos principales y actividad al abrir con
   `?actividad`) dejaban zonas del mapa con datos viejos en MapLibre 6. Probado: con la cadena se ve bien.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia

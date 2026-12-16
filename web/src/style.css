@@ -905,3 +905,24 @@ main {
 .legend.activity {
   max-width: min(440px, calc(100% - 24px));
 }
+
+/* Bici al rescate: subtítulos de las dos listas y el aviso en el panel de la estación. */
+.panel h4 {
+  margin: 12px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rescue-list .rank-value {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.rescue {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--series);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--series) 10%, var(--surface));
+  font-size: 14px;
+}

@@ -1,0 +1,128 @@
+import type { Activity } from './activity'
+import type { DayType, Holidays, Station, StationStatus } from './data'
+import { argentinaTime, dayTypeOf, looksBroken } from './logic'
+
+/**
+ * Bici al rescate: estaciones que se están por quedar sin bicis o sin lugar, para que quien pasa ayude
+ * (devolviendo en la que se vacía, retirando de la que se llena). Misma cuenta que `mibici/rescate.py`:
+ * las bicis de ahora más el balance de costumbre de la próxima hora, en pasos de 5 minutos.
+ */
+
+export const STEP_MINUTES = 5
+export const HORIZON_MINUTES = 60
+
+type Net = Partial<Record<DayType, (number | null)[]>> | undefined
+
+/** Qué le hace falta a la estación: bicis (se vacía) o lugares (se llena). */
+export type Need = 'bikes' | 'docks'
+
+export interface Rescue {
+  need: Need
+  /** En cuántos minutos, a este ritmo; 0 si ya está vacía (o llena) y no se recupera sola. */
+  minutes: number
+}
+
+/** Bicis previstas cada STEP_MINUTES hasta el horizonte. */
+export function projection(
+  net: Net,
+  bikes: number,
+  at: Date,
+  holidays: Holidays = new Map(),
+  horizon = HORIZON_MINUTES,
+): number[] {
+  const values: number[] = []
+  for (let k = 1; k <= horizon / STEP_MINUTES; k++) {
+    const middle = new Date(at.getTime() + (k - 0.5) * STEP_MINUTES * 60_000)
+    const hours = net?.[dayTypeOf(middle, holidays)]
+    const rate = hours?.[Math.floor(argentinaTime(middle).minutes / 60)] ?? 0
+    bikes += (rate * STEP_MINUTES) / 60
+    values.push(bikes)
+  }
+  return values
+}
+
+export function riskOf(
+  net: Net,
+  bikes: number,
+  docks: number,
+  at: Date,
+  holidays: Holidays = new Map(),
+): Rescue | null {
+  const total = bikes + docks
+  const path = projection(net, bikes, at, holidays)
+  const last = path[path.length - 1] ?? bikes
+  if (bikes === 0 && last < 0.5) return { need: 'bikes', minutes: 0 }
+  if (docks === 0 && last > total - 0.5) return { need: 'docks', minutes: 0 }
+  for (let k = 0; k < path.length; k++) {
+    if (path[k]! < 0.5) return { need: 'bikes', minutes: (k + 1) * STEP_MINUTES }
+    if (path[k]! > total - 0.5) return { need: 'docks', minutes: (k + 1) * STEP_MINUTES }
+  }
+  return null
+}
+
+/**
+ * Si la estación necesita ayuda y se le puede dar: devolver (tiene que aceptar devoluciones) cuando se
+ * vacía, retirar (tiene que prestar) cuando se llena.
+ */
+export function rescueOf(
+  status: StationStatus | undefined,
+  net: Net,
+  at: Date,
+  holidays: Holidays = new Map(),
+): Rescue | null {
+  if (!status || looksBroken(status)) return null
+  const risk = riskOf(net, status.bikes, status.docks, at, holidays)
+  if (!risk) return null
+  if (risk.need === 'bikes' ? !status.returning : !status.renting) return null
+  return risk
+}
+
+export interface RescueItem extends Rescue {
+  station: Station
+  /** Bicis (si se vacía) o lugares (si se llena) que le quedan ahora. */
+  left: number
+}
+
+/** Las que necesitan ayuda, las más urgentes primero. */
+export function rescueList(
+  stations: Station[],
+  statuses: Map<number, StationStatus>,
+  activity: Activity,
+  at: Date,
+  holidays: Holidays = new Map(),
+): RescueItem[] {
+  const items: RescueItem[] = []
+  for (const station of stations) {
+    const status = statuses.get(station.id)
+    const rescue = rescueOf(status, activity.stations[String(station.id)]?.net, at, holidays)
+    if (rescue && status)
+      items.push({ ...rescue, station, left: rescue.need === 'bikes' ? status.bikes : status.docks })
+  }
+  return items.sort((a, b) => a.minutes - b.minutes || a.left - b.left)
+}
+
+/** Texto corto para el aviso: "ya no tiene bicis", "se queda sin bicis en ~20 min". */
+export function rescueText(r: Rescue): string {
+  const what = r.need === 'bikes' ? 'bicis' : 'lugar'
+  if (r.minutes === 0) return r.need === 'bikes' ? 'ya no tiene bicis' : 'ya no tiene lugar'
+  return `se queda sin ${what} en ~${r.minutes} min`
+}
+
+/** Qué tan seguido aciertan los avisos (data/derived/rescate.json, lo genera mibici.rescate). */
+export interface RescueReport {
+  generatedAt: string
+  horizonMinutes: number
+  testedDays: string[]
+  samples: number
+  bikes: RescueScore
+  docks: RescueScore
+}
+
+export interface RescueScore {
+  alerts: number
+  hits: number
+  events: number
+  precision: number | null
+  recall: number | null
+  baseRate: number | null
+}

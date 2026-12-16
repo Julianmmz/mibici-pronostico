@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest'
+import type { Activity } from './activity'
+import type { Station, StationStatus } from './data'
+import { projection, rescueList, rescueOf, rescueText, riskOf } from './rescue'
+
+// Lunes 14/12/2026 a las 9 de Argentina (12 UTC): día hábil. Mismos casos que tests/test_rescate.py.
+const NINE = new Date('2026-12-14T12:00:00Z')
+const hourly = (values: Record<number, number>) => ({
+  habil: Array.from({ length: 24 }, (_, h) => values[h] ?? null),
+})
+const status = (bikes: number, docks: number, extra: Partial<StationStatus> = {}): StationStatus => ({
+  bikes,
+  docks,
+  bikesDisabled: 0,
+  docksDisabled: 0,
+  renting: true,
+  returning: true,
+  ...extra,
+})
+
+describe('projection', () => {
+  it('suma el balance de cada hora', () => {
+    const path = projection(hourly({ 9: -6, 10: 6 }), 5, new Date(NINE.getTime() + 30 * 60_000))
+    expect(path).toHaveLength(12)
+    expect(path[5]).toBeCloseTo(2)
+    expect(path[11]).toBeCloseTo(5)
+  })
+})
+
+describe('riskOf', () => {
+  it('avisa cuándo se vacía o se llena', () => {
+    expect(riskOf(hourly({ 9: -6 }), 2, 8, NINE)).toEqual({ need: 'bikes', minutes: 20 })
+    expect(riskOf(hourly({ 9: 6 }), 8, 2, NINE)).toEqual({ need: 'docks', minutes: 20 })
+    expect(riskOf(hourly({ 9: -1 }), 8, 2, NINE)).toBeNull()
+  })
+  it('sin balance no avisa, salvo que ya esté vacía; vacía pero recibiendo, tampoco', () => {
+    expect(riskOf(undefined, 5, 5, NINE)).toBeNull()
+    expect(riskOf(undefined, 0, 10, NINE)).toEqual({ need: 'bikes', minutes: 0 })
+    expect(riskOf(hourly({ 9: 6 }), 0, 10, NINE)).toBeNull()
+  })
+})
+
+describe('rescueOf', () => {
+  it('solo si se puede ayudar: devolver donde se vacía, retirar donde se llena', () => {
+    const net = hourly({ 9: -6 })
+    expect(rescueOf(status(2, 8), net, NINE)).toEqual({ need: 'bikes', minutes: 20 })
+    expect(rescueOf(status(2, 8, { returning: false, docks: 0 }), net, NINE)).toBeNull()
+    expect(rescueOf(undefined, net, NINE)).toBeNull()
+  })
+})
+
+it('rescueList ordena por urgencia', () => {
+  const station = (id: number): Station => ({ id, name: `E${id}`, lat: 0, lon: 0, address: '', capacity: 10 })
+  const activity = {
+    stations: {
+      '1': { departures: 0, arrivals: 0, net: hourly({ 9: -6 }) },
+      '2': { departures: 0, arrivals: 0, net: hourly({ 9: 6 }) },
+      '3': { departures: 0, arrivals: 0, net: hourly({ 9: -1 }) },
+    },
+  } as unknown as Activity
+  const statuses = new Map([
+    [1, status(2, 8)],
+    [2, status(9, 1)],
+    [3, status(5, 5)],
+  ])
+  const list = rescueList([1, 2, 3].map(station), statuses, activity, NINE)
+  expect(list.map((r) => [r.station.id, r.need, r.minutes, r.left])).toEqual([
+    [2, 'docks', 10, 1],
+    [1, 'bikes', 20, 2],
+  ])
+})
+
+it('rescueText', () => {
+  expect(rescueText({ need: 'bikes', minutes: 20 })).toBe('se queda sin bicis en ~20 min')
+  expect(rescueText({ need: 'docks', minutes: 0 })).toBe('ya no tiene lugar')
+})
