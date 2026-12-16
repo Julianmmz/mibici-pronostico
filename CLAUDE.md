@@ -228,6 +228,12 @@ operador, Bike to Bike).
 4. Web: ya tiene estado actual y día típico. Falta sumar el pronóstico (precalculado en un workflow y
    publicado como JSON en `data/derived/`).
 5. Alertas (bot de Telegram o notificaciones web).
+6. **Próximo (pedido por Julián): reposiciones con camión.** Detectar cuándo pasa el camión (cambios de 6 o
+   más bicis entre dos fotos, el mismo `REBALANCE` de `activity.py`, que hoy solo se descartan): por
+   estación y hora, si saca o pone, cuántas. Marcar si son regulares (siempre a la misma hora, misma
+   estación) o no, y mostrarlo en la web (vista de actividad y panel de estación: "el camión suele pasar
+   entre las 8 y las 9 y deja ~10"). Ojo: con pocos días, separar "regular" de casualidad.
+7. Bici al rescate en el planificador de viaje (sugerir devolver donde ayuda, etiqueta "🦸 ayudás").
 
 ## Comandos
 
