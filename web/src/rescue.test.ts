@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity } from './activity'
 import type { Station, StationStatus } from './data'
-import { chipText, NEED_FOR_MODE, projection, rescueList, rescueOf, rescueText, riskOf } from './rescue'
+import {
+  chipText,
+  helpfulOption,
+  NEED_FOR_MODE,
+  projection,
+  rescueList,
+  rescueOf,
+  rescueText,
+  riskOf,
+  tripHelp,
+} from './rescue'
 
 // Lunes 14/12/2026 a las 9 de Argentina (12 UTC): día hábil. Mismos casos que tests/test_rescate.py.
 const NINE = new Date('2026-12-14T12:00:00Z')
@@ -86,5 +96,34 @@ describe('en el mapa', () => {
   it('chipText en singular y plural', () => {
     expect(chipText(1, 'retirar')).toBe('1 estación se está llenando: retirá ahí y ayudás')
     expect(chipText(3, 'dejar')).toBe('3 estaciones se quedan sin bicis: dejá la tuya ahí')
+  })
+})
+
+describe('en el planificador', () => {
+  const opt = (id: number, walkMinutes: number, chance: 'alta' | 'media' | 'baja' = 'alta') => ({
+    station: { id },
+    walkMinutes,
+    chance,
+  })
+
+  it('tripHelp separa dónde ayudás retirando y dónde dejando', () => {
+    const item = (id: number, need: 'bikes' | 'docks') =>
+      ({ need, minutes: 20, left: 2, station: { id } }) as unknown as Parameters<typeof tripHelp>[0][number]
+    const help = tripHelp([item(1, 'bikes'), item(2, 'docks')])
+    expect([...help.dropoff]).toEqual([1])
+    expect([...help.pickup]).toEqual([2])
+  })
+
+  it('sugiere la primera que ayuda a pocos minutos más', () => {
+    const got = helpfulOption([opt(1, 3), opt(2, 6), opt(3, 7)], new Set([2, 3]))
+    expect(got?.option.station.id).toBe(2)
+    expect(got?.extraMinutes).toBe(3)
+  })
+
+  it('nada si la recomendada ya ayuda, si queda lejos o si tiene chance baja', () => {
+    expect(helpfulOption([opt(1, 3), opt(2, 6)], new Set([1, 2]))).toBeNull()
+    expect(helpfulOption([opt(1, 3), opt(2, 9)], new Set([2]))).toBeNull()
+    expect(helpfulOption([opt(1, 3), opt(2, 4, 'baja')], new Set([2]))).toBeNull()
+    expect(helpfulOption([], new Set([2]))).toBeNull()
   })
 })

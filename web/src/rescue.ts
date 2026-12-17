@@ -138,3 +138,41 @@ export function chipText(count: number, mode: Mode): string {
     ? `${stations} se ${count === 1 ? 'está' : 'están'} llenando: retirá ahí y ayudás`
     : `${stations} se ${count === 1 ? 'queda' : 'quedan'} sin bicis: dejá la tuya ahí`
 }
+
+/**
+ * Para el planificador: en qué estaciones ayudás retirando (las que se llenan) y en cuáles dejando la
+ * bici (las que se vacían).
+ */
+export function tripHelp(items: RescueItem[]): { pickup: Set<number>; dropoff: Set<number> } {
+  const ids = (need: Need) => new Set(items.filter((r) => r.need === need).map((r) => r.station.id))
+  return { pickup: ids('docks'), dropoff: ids('bikes') }
+}
+
+/** Cuánto más se está dispuesto a caminar para ayudar. */
+export const MAX_EXTRA_WALK_MINUTES = 5
+
+interface HelpCandidate {
+  station: { id: number }
+  walkMinutes: number
+  chance: 'alta' | 'media' | 'baja'
+}
+
+/**
+ * Entre las opciones de un tramo (ordenadas, la primera es la recomendada), la primera que ayuda y queda
+ * a pocos minutos más a pie, con chance alta o media. Null si la recomendada ya ayuda (lleva la etiqueta)
+ * o si ninguna conviene.
+ */
+export function helpfulOption<T extends HelpCandidate>(
+  options: T[],
+  helps: Set<number>,
+  maxExtra = MAX_EXTRA_WALK_MINUTES,
+): { option: T; extraMinutes: number } | null {
+  const [best] = options
+  if (!best || helps.has(best.station.id)) return null
+  for (const option of options.slice(1)) {
+    const extraMinutes = Math.max(0, option.walkMinutes - best.walkMinutes)
+    if (helps.has(option.station.id) && option.chance !== 'baja' && extraMinutes <= maxExtra)
+      return { option, extraMinutes }
+  }
+  return null
+}
