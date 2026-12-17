@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity } from './activity'
 import type { Station, StationStatus } from './data'
-import { projection, rescueList, rescueOf, rescueText, riskOf } from './rescue'
+import { chipText, NEED_FOR_MODE, projection, rescueList, rescueOf, rescueText, riskOf } from './rescue'
 
 // Lunes 14/12/2026 a las 9 de Argentina (12 UTC): día hábil. Mismos casos que tests/test_rescate.py.
 const NINE = new Date('2026-12-14T12:00:00Z')
@@ -76,4 +76,15 @@ it('rescueList ordena por urgencia', () => {
 it('rescueText', () => {
   expect(rescueText({ need: 'bikes', minutes: 20 })).toBe('se queda sin bicis en ~20 min')
   expect(rescueText({ need: 'docks', minutes: 0 })).toBe('ya no tiene lugar')
+})
+
+describe('en el mapa', () => {
+  it('marca la ayuda que sirve para lo que estás haciendo', () => {
+    expect(NEED_FOR_MODE.retirar).toBe('docks')
+    expect(NEED_FOR_MODE.dejar).toBe('bikes')
+  })
+  it('chipText en singular y plural', () => {
+    expect(chipText(1, 'retirar')).toBe('1 estación se está llenando: retirá ahí y ayudás')
+    expect(chipText(3, 'dejar')).toBe('3 estaciones se quedan sin bicis: dejá la tuya ahí')
+  })
 })

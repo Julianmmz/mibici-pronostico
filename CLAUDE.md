@@ -236,6 +236,14 @@ operador, Bike to Bike).
   (`renderActivityTab`), no el panel. Las líneas violetas de corredores y su entrada en la leyenda solo
   se ven en la pestaña Ciclovías (`corridorsShown`, `updateCorridorLayers`). Probado en 3 tamaños: quieta,
   panel dibujado 1 vez, sin errores.
+- **Bici al rescate en el mapa** (paso 1 del rediseño: lo útil en el mapa, el análisis aparte): en el mapa
+  normal (ni actividad ni viaje), anillo magenta (#e24d8b / #ee7fac, capa `stations-rescue` debajo de las
+  estaciones, propiedad `rescue`) en las estaciones donde ayudás según el modo (`NEED_FOR_MODE`: retirar →
+  las que se llenan, dejar → las que se vacían), entrada en la leyenda y aviso flotante `#rescue-chip`
+  (`chipText`; cada clic abre la siguiente, × lo oculta hasta recargar). Arriba a la izquierda en compu; en
+  celular abajo a la izquierda y se oculta con la hoja abierta. `renderChip` corre en cada `refreshMap`
+  (también al empezar y terminar un viaje). Probado en 3 tamaños: quieta, sin errores. Paso 2 (después de
+  que Julián lo pruebe): página aparte "📊 Cómo se mueve Rosario" con Día típico, Camión y Ciclovías.
 - **`refreshMap` encadena los `setData`**: dos seguidos (datos principales y actividad al abrir con
   `?actividad`) dejaban zonas del mapa con datos viejos en MapLibre 6. Probado: con la cadena se ve bien.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia

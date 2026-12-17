@@ -1,6 +1,6 @@
 import type { Activity } from './activity'
 import type { DayType, Holidays, Station, StationStatus } from './data'
-import { argentinaTime, dayTypeOf, looksBroken } from './logic'
+import { argentinaTime, dayTypeOf, looksBroken, type Mode } from './logic'
 
 /**
  * Bici al rescate: estaciones que se están por quedar sin bicis o sin lugar, para que quien pasa ayude
@@ -123,4 +123,18 @@ export interface RescueScore {
   precision: number | null
   recall: number | null
   baseRate: number | null
+}
+
+/**
+ * En el mapa se marca solo la ayuda que sirve para lo que estás haciendo: si querés retirar, las que se
+ * están llenando (retirar ahí ayuda); si querés dejar, las que se están quedando sin bicis.
+ */
+export const NEED_FOR_MODE: Record<Mode, Need> = { retirar: 'docks', dejar: 'bikes' }
+
+/** Texto del aviso flotante del mapa. */
+export function chipText(count: number, mode: Mode): string {
+  const stations = count === 1 ? '1 estación' : `${count} estaciones`
+  return mode === 'retirar'
+    ? `${stations} se ${count === 1 ? 'está' : 'están'} llenando: retirá ahí y ayudás`
+    : `${stations} se ${count === 1 ? 'queda' : 'quedan'} sin bicis: dejá la tuya ahí`
 }

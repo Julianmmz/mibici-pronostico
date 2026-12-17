@@ -24,7 +24,15 @@ import {
   type StationFlow,
 } from './activity'
 import { renderActivityChart, renderDayChart } from './chart'
-import { rescueList, rescueOf, rescueText, type RescueItem, type RescueReport } from './rescue'
+import {
+  chipText,
+  NEED_FOR_MODE,
+  rescueList,
+  rescueOf,
+  rescueText,
+  type RescueItem,
+  type RescueReport,
+} from './rescue'
 import { busyHours, lastVisitText, patternText, truckPatterns, type TruckReport } from './truck'
 import { betweenText, corridorBounds, corridorsGeoJSON, type Corridors } from './corridors'
 import { currentTheme, initTheme, type Theme } from './theme'
@@ -92,6 +100,8 @@ const RING: Record<Theme, { normal: string; selected: string }> = {
 const LANE_COLOR: Record<Theme, string> = { light: '#0d7f73', dark: '#3fb8a8' }
 /** Calles sin ciclovía con mucho uso estimado (violeta de la paleta, distinto de estaciones y ciclovías). */
 const CORRIDOR_COLOR: Record<Theme, string> = { light: '#6a4ce2', dark: '#9887ef' }
+/** Anillo de "Bici al rescate": magenta, que no se confunde con los colores de estado. */
+const RESCUE_COLOR: Record<Theme, string> = { light: '#e24d8b', dark: '#ee7fac' }
 /** Corredor elegido en la lista de "Dónde faltan ciclovías" (su puesto), resaltado en el mapa. */
 let focusedCorridor: number | null = null
 let bikeLanes: FeatureCollection | null = null
@@ -239,8 +249,21 @@ function currentFlows(): Map<number, StationFlow> | null {
   return stationFlows(state.activity, dayTypeOf(now, state.holidays), bucketOf(now, 60))
 }
 
+/**
+ * Estaciones donde ayudás en el modo elegido: si querés retirar, las que se llenan; si querés dejar, las
+ * que se vacían. Solo en el mapa normal (ni actividad ni viaje), con datos en vivo y actividad.
+ */
+function rescueTargets(): RescueItem[] {
+  if (state.showActivity || state.trip.active || !state.live || !state.activity) return []
+  const need = NEED_FOR_MODE[state.mode]
+  return rescueList(state.stations, state.live.stations, state.activity, new Date(), state.holidays).filter(
+    (r) => r.need === need,
+  )
+}
+
 function geojson(): FeatureCollection {
   const flows = currentFlows()
+  const rescue = new Set(flows ? [] : rescueTargets().map((r) => r.station.id))
   return {
     type: 'FeatureCollection',
     features: state.stations.map((s) => {
@@ -275,6 +298,7 @@ function geojson(): FeatureCollection {
           // Texto oscuro sobre amarillo para que se lea; blanco sobre el resto.
           ink: lvl === 'low' ? '#0b0b0b' : '#ffffff',
           size: 1,
+          rescue: rescue.has(s.id) ? 1 : 0,
           label: status && lvl !== 'off' ? String(available(status, mode)) : '–',
         },
       }
@@ -370,6 +394,19 @@ function addLayers() {
     paint: { 'line-color': route.walk, 'line-width': 4, 'line-dasharray': [0, 2] },
   })
   map.addSource('stations', { type: 'geojson', data: geojson() })
+  // Anillo de "Bici al rescate", por fuera del círculo de la estación.
+  map.addLayer({
+    id: 'stations-rescue',
+    type: 'circle',
+    source: 'stations',
+    filter: ['==', ['get', 'rescue'], 1],
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 17, 16, 21],
+      'circle-opacity': 0,
+      'circle-stroke-color': RESCUE_COLOR[currentTheme()],
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 14, 3.5],
+    },
+  })
   map.addLayer({
     id: 'stations-circle',
     type: 'circle',
@@ -427,9 +464,37 @@ function refreshMap() {
   mapUpdate = mapUpdate
     .then(() => {
       mapUpdatePending = false
+      // La leyenda suma o saca el anillo solo cuando aparecen o desaparecen estaciones a rescatar.
+      if (renderChip()) renderLegend()
       return (map.getSource('stations') as GeoJSONSource | undefined)?.setData(geojson())
     })
     .catch(() => undefined)
+}
+
+let chipTargets: number[] = []
+let chipIndex = 0
+let chipClosed = false
+
+/**
+ * Aviso flotante: cuántas estaciones necesitan ayuda; cada clic abre la siguiente. Devuelve si cambió
+ * entre haber y no haber estaciones a rescatar (para la leyenda).
+ */
+function renderChip(): boolean {
+  const ids = rescueTargets().map((r) => r.station.id)
+  const changed = ids.length > 0 !== chipTargets.length > 0
+  if (ids.join() !== chipTargets.join()) chipIndex = 0
+  chipTargets = ids
+  const chip = $('#rescue-chip')
+  chip.hidden = chipClosed || ids.length === 0
+  if (!chip.hidden) $('#rescue-chip-text').textContent = chipText(ids.length, state.mode)
+  return changed
+}
+
+function nextRescue() {
+  if (!chipTargets.length) return
+  const id = chipTargets[chipIndex % chipTargets.length]
+  chipIndex++
+  select(id)
 }
 
 function updateUrl() {
@@ -1005,7 +1070,10 @@ function renderLegend() {
     ([l, n, t]) =>
       `<span><b class="dot${l === 'low' ? ' dark' : ''}" style="background:${LEVEL_COLOR[l]}">${n}</b>${t}</span>`,
   )
-  $('#legend').innerHTML = [...levels, lanesButton()].join('')
+  const rescueKey = chipTargets.length
+    ? `<span><i class="rescue-key" aria-hidden="true"></i>Ayudás si ${state.mode === 'retirar' ? 'retirás' : 'dejás'} ahí</span>`
+    : ''
+  $('#legend').innerHTML = [...levels, rescueKey, lanesButton()].join('')
   $('#legend').querySelector<HTMLButtonElement>('.lanes-toggle')!.onclick = toggleLanes
 }
 
@@ -1088,8 +1156,8 @@ function startTrip() {
     state.showActivity = false
     $('#activity').setAttribute('aria-pressed', 'false')
     renderLegend()
-    refreshMap()
   }
+  refreshMap()
   if (state.selected) map.setFeatureState({ source: 'stations', id: state.selected }, { selected: false })
   state.selected = null
   state.trip.active = true
@@ -1113,6 +1181,7 @@ function endTrip() {
   map.getCanvas().style.cursor = cursor()
   updateUrl()
   renderPanel()
+  refreshMap()
 }
 
 function setTripPoint(kind: End, point: TripPoint) {
@@ -1454,6 +1523,11 @@ async function start() {
   $('#theme').onclick = theme.toggle
   $('#trip').onclick = () => (state.trip.active ? endTrip() : startTrip())
   $('#activity').onclick = () => setActivity(!state.showActivity)
+  $('#rescue-chip-next').onclick = nextRescue
+  $('#rescue-chip-close').onclick = () => {
+    chipClosed = true
+    $('#rescue-chip').hidden = true
+  }
   $('#activity').setAttribute('aria-pressed', String(state.showActivity))
   renderThemeButton()
   renderLegend()
@@ -1512,7 +1586,7 @@ async function start() {
     state.activity = activity
     state.rescue = rescue
     state.trucks = trucks
-    if (state.showActivity) refreshMap()
+    refreshMap()
     if (state.showActivity || state.selected) renderPanel()
   })
   // Dónde faltan ciclovías: solo para la vista de actividad.
