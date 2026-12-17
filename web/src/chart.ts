@@ -255,8 +255,7 @@ export interface ActivityChartOptions {
   /** Préstamos por franja (para el tooltip y la tabla). */
   departures: (number | null)[]
   bucketMinutes: number
-  /** Franja de ahora; null si el gráfico es de otro tipo de día (no se marca "ahora"). */
-  nowBucket: number | null
+  nowBucket: number
   nowValue: number | null
 }
 
@@ -330,19 +329,18 @@ export function renderActivityChart(container: HTMLElement, opts: ActivityChartO
   inUse.forEach((v, i) => (v === null ? flush() : run.push([i, v])))
   flush()
 
-  if (nowBucket !== null)
-    svg.append(
-      el('line', {
-        x1: x(nowBucket),
-        x2: x(nowBucket),
-        y1: PAD.top,
-        y2: PAD.top + plotH,
-        class: 'now-line',
-        'stroke-width': 1,
-        'stroke-dasharray': '3 3',
-      }),
-    )
-  if (nowBucket !== null && nowValue !== null) {
+  svg.append(
+    el('line', {
+      x1: x(nowBucket),
+      x2: x(nowBucket),
+      y1: PAD.top,
+      y2: PAD.top + plotH,
+      class: 'now-line',
+      'stroke-width': 1,
+      'stroke-dasharray': '3 3',
+    }),
+  )
+  if (nowValue !== null) {
     svg.append(
       el('circle', { cx: x(nowBucket), cy: y(nowValue), r: 4.5, class: 'now-dot', 'stroke-width': 2 }),
     )

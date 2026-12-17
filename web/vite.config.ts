@@ -20,12 +20,6 @@ function localData(): Plugin {
 
 export default defineConfig({
   base: './',
-  build: {
-    chunkSizeWarningLimit: 1200,
-    // Dos páginas: el mapa y "Cómo se mueve Rosario".
-    rollupOptions: {
-      input: { main: resolve(__dirname, 'index.html'), analisis: resolve(__dirname, 'analisis.html') },
-    },
-  },
+  build: { chunkSizeWarningLimit: 1200 },
   plugins: [localData()],
 })
