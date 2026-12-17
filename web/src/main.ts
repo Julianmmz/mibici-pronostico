@@ -25,6 +25,7 @@ import {
 } from './activity'
 import { renderActivityChart, renderDayChart } from './chart'
 import { rescueList, rescueOf, rescueText, type RescueItem, type RescueReport } from './rescue'
+import { busyHours, lastVisitText, patternText, truckPatterns, type TruckReport } from './truck'
 import { betweenText, corridorBounds, corridorsGeoJSON, type Corridors } from './corridors'
 import { currentTheme, initTheme, type Theme } from './theme'
 import { currentHour, describeCode, formatHour, isRainy, rainAhead, type WeatherHour } from './weather'
@@ -33,6 +34,7 @@ import {
   loadBikeLanes,
   loadCorridors,
   loadRescue,
+  loadTrucks,
   loadHolidays,
   loadLive,
   loadProfiles,
@@ -165,6 +167,8 @@ interface AppState {
   corridors: Corridors | null
   /** Qué tan seguido aciertan los avisos de "Bici al rescate". */
   rescue: RescueReport | null
+  /** Reposiciones con camión: cuándo y dónde suele pasar. */
+  trucks: TruckReport | null
   /** Planificador de viaje: activo, y los puntos de salida y llegada que se marcaron. */
   trip: { active: boolean; origin: TripPoint | null; destination: TripPoint | null }
 }
@@ -188,6 +192,7 @@ const state: AppState = {
   activity: null,
   corridors: null,
   rescue: null,
+  trucks: null,
   showActivity: params.has('actividad') && !params.has('desde') && !params.has('viaje'),
   trip: {
     active: params.has('desde') || params.has('viaje'),
@@ -560,6 +565,7 @@ function renderPanel() {
       }
     </div>
     ${rescue ? `<p class="rescue">🦸 <strong>Bici al rescate:</strong> ${rescueAdvice(rescue)}</p>` : ''}
+    ${stationTruck(station.id, now)}
     <section id="typical"></section>`
   panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = () => {
     if (state.showActivity) setActivity(false)
@@ -655,6 +661,7 @@ function renderActivity() {
         }.</p>
       </div>
       ${rescueSection(now)}
+      ${truckSection()}
       ${
         typical
           ? `<h3>Un ${DAY_LABEL[kind]} típico</h3>
@@ -702,6 +709,47 @@ function renderActivity() {
 
 const SHOWN_CORRIDORS = 8
 const SHOWN_RESCUES = 5
+const SHOWN_TRUCKS = 6
+
+/** En el panel de estación: a qué hora suele pasar el camión y cuándo pasó por última vez. */
+function stationTruck(id: number, now: Date): string {
+  const s = state.trucks?.stations[String(id)]
+  if (!s) return ''
+  const lines = s.patterns.map((p) => `${p.level === 'regular' ? 'Fijo' : 'A veces'}: ${patternText(p)}.`)
+  const last = lastVisitText(s.recent, now)
+  if (!lines.length && !last) return ''
+  if (last) lines.push(`Último paso: ${last}.`)
+  return `<p class="truck">🚚 <strong>Camión:</strong> ${lines.join(' ')}</p>`
+}
+
+function truckSection(): string {
+  const t = state.trucks
+  if (!t?.visitsPerDay) return ''
+  const name = (id: number) => state.stations.find((s) => s.id === id)?.name ?? `Estación ${id}`
+  const hours = busyHours(t.byHour)
+  const items = truckPatterns(t).slice(0, SHOWN_TRUCKS)
+  const days = t.days.habil.length + t.days.finde.length
+  return `<h3>🚚 Camión de reposición</h3>
+    <p>Se ven ~${formatInt(t.visitsPerDay)} reposiciones por día que mueven ~${formatInt(t.bikesPerDay ?? 0)}
+      bicis${hours.length ? `, sobre todo a las ${hours.join(', ').replace(/, ([^,]*)$/, ' y $1')} h` : ''}.</p>
+    ${
+      items.length
+        ? `<ol class="rank truck-list">${items
+            .map(
+              ({ id, pattern }) => `<li><button data-id="${id}">
+                <span class="rank-name">${escapeHtml(name(id))}<small>${escapeHtml(patternText(pattern))}</small></span>
+                <span class="rank-value">${pattern.level === 'regular' ? 'fijo' : 'a veces'}</span>
+              </button></li>`,
+            )
+            .join('')}</ol>`
+        : '<p class="muted">Todavía no se ve ningún horario que se repita.</p>'
+    }
+    <p class="note">Cómo se calcula: el feed no dice nada del camión, pero se nota cuando una estación gana o
+      pierde 6 bicis o más en 5 minutos. Los saltos que se deshacen enseguida son errores del feed y no
+      cuentan. "Fijo" es en la misma franja de hora y media en al menos 3 días y en la mayoría de los
+      observados (${days} ${days === 1 ? 'día' : 'días'} hasta ahora). Es un mínimo: si deja menos de 6 bicis
+      no se distingue de la gente.</p>`
+}
 
 /** Qué hacer para ayudar a una estación, en una frase. */
 function rescueAdvice(r: RescueItem | { need: 'bikes' | 'docks'; minutes: number }): string {
@@ -1395,9 +1443,10 @@ async function start() {
   })
   // La actividad también llega aparte: solo hace falta para su vista y una línea del panel de estación.
   // Junto con lo que aciertan los avisos de "Bici al rescate", así el panel se dibuja una vez.
-  void Promise.all([loadActivity(), loadRescue()]).then(([activity, rescue]) => {
+  void Promise.all([loadActivity(), loadRescue(), loadTrucks()]).then(([activity, rescue, trucks]) => {
     state.activity = activity
     state.rescue = rescue
+    state.trucks = trucks
     if (state.showActivity) refreshMap()
     if (state.showActivity || state.selected) renderPanel()
   })

@@ -150,6 +150,15 @@ suele ganar o perder en la próxima hora. `mibici.rescate` mide cada día qué t
 afuera un día por vez: con los primeros dos días hábiles, cuando avisa que una estación se vacía acierta
 el 32 % de las veces y anticipa un tercio de los casos, contra 1,7 % al azar.
 
+### Reposiciones con camión
+
+El feed no dice nada del camión que reparte bicis, pero se nota: una estación que gana o pierde 6 o más
+de golpe. `mibici.camion` lo detecta, descarta los saltos que se deshacen a los pocos minutos (errores del
+feed, que resultaron ser casi 4 de cada 10) y busca horarios que se repitan. En los primeros días: ~12
+reposiciones por día que mueven ~84 bicis, sobre todo a las 7, 9, 16 y de 19 a 21; el único horario fijo
+hasta ahora es Paseo Pellegrini, que recibe ~7 bicis entre las 19 y las 20:45 los días hábiles. Se ve en
+la vista de actividad y en el panel de cada estación ("Último paso: hoy a las 19:01 dejó 7").
+
 ## Datos
 
 | Archivo                            | Contenido                                                             |
@@ -159,6 +168,7 @@ el 32 % de las veces y anticipa un tercio de los casos, contra 1,7 % al azar.
 | `data/state.json`                  | Último estado conocido, para detectar cambios.                        |
 | `data/derived/profiles.json`       | Día típico por estación (lo genera `mibici.profiles`).                |
 | `data/derived/activity.json`       | Actividad de los últimos 7 días: préstamos y devoluciones por estación, bicis en la calle por franja (lo genera `mibici.activity`). |
+| `data/derived/camion.json`        | Reposiciones con camión: por día, por hora y horarios por estación (lo genera `mibici.camion`). |
 | `data/derived/rescate.json`       | Qué tan seguido aciertan los avisos de "Bici al rescate" (lo genera `mibici.rescate`). |
 | `data/derived/corredores.json`     | Corredores sin ciclovía con más viajes estimados (lo genera `mibici.corredores`). |
 | `data/calles.json`                 | Calles ciclables de OpenStreetMap como grafo (lo genera `mibici.calles`). |
@@ -189,6 +199,7 @@ uv run python -m mibici.evaluate   # evalúa los métodos de pronóstico e impri
 uv run python -m mibici.clima      # clima reciente y pronóstico (--desde/--hasta para completar historial)
 uv run python -m mibici.ciclovias  # ciclovías de OpenStreetMap
 uv run python -m mibici.activity   # actividad estimada de los últimos 7 días
+uv run python -m mibici.camion     # reposiciones con camión y sus horarios
 uv run python -m mibici.rescate    # evalúa los avisos de "Bici al rescate"
 uv run python -m mibici.corredores # dónde faltan ciclovías (necesita calles.json y activity.json)
 uv run --group modelo python -m mibici.train  # entrena y evalúa el modelo (necesita LightGBM)
@@ -222,6 +233,7 @@ npm run build
 - [x] Análisis de dónde faltan ciclovías (viajes estimados).
 - [x] Corredores sin ciclovía en el mapa (vista de actividad).
 - [x] Bici al rescate: dónde devolver o retirar para equilibrar el sistema.
+- [x] Reposiciones con camión: cuándo pasa y si tiene horario fijo.
 - [ ] Bici al rescate en el planificador de viaje.
 - [ ] Pronóstico en el mapa.
 - [ ] Alertas: "avisame si mi estación se está quedando sin bicis".

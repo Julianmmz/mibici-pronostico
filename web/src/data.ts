@@ -6,6 +6,7 @@ import type { FeatureCollection } from 'geojson'
 import type { Activity } from './activity'
 import type { Corridors } from './corridors'
 import type { RescueReport } from './rescue'
+import type { TruckReport } from './truck'
 import type { WeatherHour } from './weather'
 
 export type DayType = 'habil' | 'sabado' | 'domingo'
@@ -198,6 +199,14 @@ export async function loadProfiles(): Promise<Profiles | null> {
 export async function loadActivity(): Promise<Activity | null> {
   try {
     return (await (await get('derived/activity.json')).json()) as Activity
+  } catch {
+    return null
+  }
+}
+
+export async function loadTrucks(): Promise<TruckReport | null> {
+  try {
+    return (await (await get('derived/camion.json')).json()) as TruckReport
   } catch {
     return null
   }

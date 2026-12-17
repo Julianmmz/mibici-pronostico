@@ -918,6 +918,7 @@ main {
   color: var(--text);
 }
 
+.truck,
 .rescue {
   margin: 10px 0 0;
   padding: 8px 10px;
@@ -925,4 +926,9 @@ main {
   border-radius: 4px;
   background: color-mix(in srgb, var(--series) 10%, var(--surface));
   font-size: 14px;
+}
+
+.truck {
+  border-left-color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 10%, var(--surface));
 }

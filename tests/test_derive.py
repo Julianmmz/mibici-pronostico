@@ -65,7 +65,14 @@ def test_viejo_si_no_existe_no_se_lee_o_paso_el_tiempo(tmp_path):
 
 
 def test_recalcula_perfiles_y_evaluacion_cuando_estan_viejos(data_dir, holiday_calls):
-    assert derive.run(data_dir, NOW) == ["clima", "perfiles", "actividad", "rescate", "evaluación"]
+    assert derive.run(data_dir, NOW) == [
+        "clima",
+        "perfiles",
+        "actividad",
+        "camión",
+        "rescate",
+        "evaluación",
+    ]
     assert (data_dir / "derived" / "profiles.json").exists()
     assert (data_dir / "derived" / "evaluation.json").exists()
     assert holiday_calls == []  # a las 19 no se bajan feriados
@@ -91,6 +98,7 @@ def test_forzar_recalcula_todo(data_dir, holiday_calls):
         "calles",
         "perfiles",
         "actividad",
+        "camión",
         "rescate",
         "evaluación",
     ]
@@ -107,6 +115,7 @@ def test_si_fallan_los_feriados_sigue_con_el_resto(data_dir, monkeypatch):
     assert derive.run(data_dir, NOW, force=True) == [
         "perfiles",
         "actividad",
+        "camión",
         "rescate",
         "evaluación",
     ]

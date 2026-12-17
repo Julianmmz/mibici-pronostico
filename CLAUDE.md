@@ -98,6 +98,16 @@ operador, Bike to Bike).
   22 % (al azar 0,8 %). Probados antes: "bicis ≤ 2" (20 %/53–69 %) y combinaciones; no tunear con 2 días.
   `data/derived/rescate.json`, desde `derive` una vez por día (~0,7 s). La web repite la regla en
   `web/src/rescue.ts` con el estado en vivo (mismos casos de prueba en los dos lados).
+- `src/mibici/camion.py`: reposiciones con camión (probables). Salto de ≥6 bicis (`REBALANCE`) entre fotos
+  seguidas ≤10 min. **Ruido del feed**: muchas veces una estación "pierde" 7 y a los 5 min las "recupera",
+  con el total de anclajes igual (Castagnino, Monumento, Oroño y Seguí); un salto que se deshace en ≤30 min
+  con otro al revés de tamaño parecido (≥ el primero − 1) se descarta entero (30 de 81 en los primeros
+  días). Regularidad por estación, sentido y tipo de día (hábil / finde): ventana de 90 min (bordes
+  incluidos) con más días distintos; "regular" si ≥3 días y ≥60 % de los días observados (≥12 h de fotos),
+  "a veces" si 2 días. Primer resultado (3 hábiles + 1 finde): ~12 reposiciones y ~84 bicis por día, más a
+  las 7, 9, 16 y 19–21 h; único fijo: Paseo Pellegrini recibe ~7 entre 19:00 y 20:45 los hábiles (3 de 3),
+  y a veces ~6 a las 7. Lee 28 días; `data/derived/camion.json` (con `recent` de 2 días por estación) desde
+  `derive` cada 3 h.
 - `src/mibici/activity.py`: actividad estimada (el feed no tiene viajes ni ids de bicis). Entre fotos
   seguidas (≤10 min) el cambio de bicis por estación (habilitadas + fuera de servicio, así una bici que se
   rompe no cuenta como préstamo) da préstamos y devoluciones; un cambio de 6 o más es reposición con camión
@@ -126,7 +136,7 @@ operador, Bike to Bike).
   como variable, mostrarlo en la web donde `useful`.
 - `src/mibici/derive.py`: **el cron de GitHub no dispara en este repo** (cero corridas `schedule`), así que
   la recolección llama a `mibici.derive` después de cada observación: clima + perfiles + actividad +
-  evaluación si tienen más de 55 min, corredores y rescate una vez por día, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
+  evaluación si tienen más de 55 min, corredores y rescate una vez por día, camión cada 3 h, feriados una vez por día (6 h ART). `continue-on-error` para no perder la observación.
   `.github/workflows/derive.yml` (manual) fuerza todo con `--forzar`.
 - `.github/workflows/ci.yml`: job `python` (ruff + pytest) y job `web` (prettier, vitest, build), ignorando
   commits de datos.
@@ -214,6 +224,11 @@ operador, Bike to Bike).
   acierto de `rescate.json` (se carga junto con `activity.json` para dibujar el panel una vez), y aviso
   "🦸 Bici al rescate" en el panel de estación. Probado en 3 tamaños: quieta, sin errores. Siguiente paso
   (después de que Julián lo pruebe): que el planificador sugiera devolver donde ayuda.
+- Camión en la web: `src/truck.ts` (lógica pura con tests: `busyHours` junta horas con ≥ mitad del pico,
+  `patternText`, `lastVisitText` "hoy/ayer a las…" en hora argentina con `argentinaTime`, no `Intl` que en
+  Node da 12 h, `truckPatterns`). Sección "🚚 Camión de reposición" en Actividad después del rescate
+  (por día, horas, hasta 6 horarios fijo/a veces, clic abre la estación) y línea "🚚 Camión" en el panel
+  de estación (horarios + último paso). `camion.json` se carga con `activity.json` y `rescate.json`.
 - **`refreshMap` encadena los `setData`**: dos seguidos (datos principales y actividad al abrir con
   `?actividad`) dejaban zonas del mapa con datos viejos en MapLibre 6. Probado: con la cadena se ve bien.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
@@ -229,11 +244,8 @@ operador, Bike to Bike).
 4. Web: ya tiene estado actual y día típico. Falta sumar el pronóstico (precalculado en un workflow y
    publicado como JSON en `data/derived/`).
 5. Alertas (bot de Telegram o notificaciones web).
-6. **Próximo (pedido por Julián): reposiciones con camión.** Detectar cuándo pasa el camión (cambios de 6 o
-   más bicis entre dos fotos, el mismo `REBALANCE` de `activity.py`, que hoy solo se descartan): por
-   estación y hora, si saca o pone, cuántas. Marcar si son regulares (siempre a la misma hora, misma
-   estación) o no, y mostrarlo en la web (vista de actividad y panel de estación: "el camión suele pasar
-   entre las 8 y las 9 y deja ~10"). Ojo: con pocos días, separar "regular" de casualidad.
+6. Reposiciones con camión: hecho (`camion.py`, `truck.ts`). Revisar con más semanas si aparecen más
+   horarios fijos y si conviene separar sábado de domingo.
 7. Bici al rescate en el planificador de viaje (sugerir devolver donde ayuda, etiqueta "🦸 ayudás").
 
 ## Comandos
