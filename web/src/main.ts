@@ -304,7 +304,7 @@ function addLayers() {
     },
   })
   // Corredores sin ciclovía: arriba de las ciclovías, debajo del recorrido y las estaciones.
-  const corridorVisibility = state.showActivity ? 'visible' : 'none'
+  const corridorVisibility = corridorsShown() ? 'visible' : 'none'
   map.addSource('corridors', { type: 'geojson', data: corridorsGeoJSON(state.corridors) })
   const focused: ExpressionSpecification = ['boolean', ['feature-state', 'focused'], false]
   map.addLayer({
@@ -615,9 +615,7 @@ function setActivity(show: boolean) {
   if (show && state.trip.active) endTrip()
   state.showActivity = show
   $('#activity').setAttribute('aria-pressed', String(show))
-  if (!show) focusCorridor(null)
-  for (const id of ['corridors-casing', 'corridors'])
-    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', show ? 'visible' : 'none')
+  updateCorridorLayers()
   renderLegend()
   refreshMap()
   if (show && state.selected) select(null)
@@ -629,6 +627,26 @@ function setActivity(show: boolean) {
 
 const formatInt = (n: number) => Math.round(n).toLocaleString('es-AR')
 
+type ActivityTab = 'ahora' | 'tipico' | 'camion' | 'ciclovias'
+const ACTIVITY_TABS: [ActivityTab, string][] = [
+  ['ahora', 'Ahora'],
+  ['tipico', 'Día típico'],
+  ['camion', 'Camión'],
+  ['ciclovias', 'Ciclovías'],
+]
+let activityTab: ActivityTab = ACTIVITY_TABS.some(([t]) => t === readPref('actividad-pestana'))
+  ? (readPref('actividad-pestana') as ActivityTab)
+  : 'ahora'
+
+/** Las líneas de "dónde faltan ciclovías" solo se ven en su pestaña. */
+const corridorsShown = () => state.showActivity && activityTab === 'ciclovias'
+
+function updateCorridorLayers() {
+  if (!corridorsShown()) focusCorridor(null)
+  for (const id of ['corridors-casing', 'corridors'])
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', corridorsShown() ? 'visible' : 'none')
+}
+
 function renderActivity() {
   panel.classList.add('open')
   const a = state.activity
@@ -639,29 +657,75 @@ function renderActivity() {
   } else {
     const now = new Date()
     const kind = dayTypeOf(now, state.holidays)
-    const typical = a.typical[kind]
-    const nowBucket = bucketOf(now, a.bucketMinutes)
+    const usual = a.typical[kind]?.inUse[bucketOf(now, a.bucketMinutes)] ?? null
     const out = state.live ? bikesOut(a.fleet, state.live.stations.values()) : null
-    const usual = typical?.inUse[nowBucket] ?? null
-    const peak = typical ? peakBucket(typical.inUse) : null
-    const days = Math.max(1, Math.round(a.observedDays))
-    const lend = topStations(a, 'departures', 8)
-    const take = topStations(a, 'arrivals', 8)
-    const scale = Math.max(...lend.map((r) => r.perDay), ...take.map((r) => r.perDay), 1)
-
     panelBody.innerHTML = `${close}
       <h2>Actividad</h2>
-      <p class="muted">Estimada con el estado de las estaciones cada 5 minutos, últimos ${days} ${
-        days === 1 ? 'día' : 'días'
-      }.</p>
       <div class="now">
         <div class="big">≈ <strong>${out === null ? '–' : formatInt(out)}</strong> bicis en la calle ahora</div>
         <p class="muted">De una flota de ~${formatInt(a.fleet)}${
           usual !== null ? `. Un ${DAY_LABEL[kind]} a esta hora suele haber ~${formatInt(usual)}` : ''
         }.</p>
       </div>
-      ${rescueSection(now)}
-      ${truckSection()}
+      <div class="tabs" role="tablist" aria-label="Secciones de actividad">${ACTIVITY_TABS.map(
+        ([tab, label]) =>
+          `<button role="tab" id="tab-${tab}" data-tab="${tab}" aria-selected="${tab === activityTab}"
+            aria-controls="activity-tab" tabindex="${tab === activityTab ? 0 : -1}">${label}</button>`,
+      ).join('')}</div>
+      <div id="activity-tab" role="tabpanel" aria-labelledby="tab-${activityTab}"></div>`
+    const tabs = [...panelBody.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    tabs.forEach((b, i) => {
+      b.onclick = () => setActivityTab(b.dataset.tab as ActivityTab)
+      // Flechas para moverse entre pestañas, como pide el patrón de pestañas accesibles.
+      b.onkeydown = (e) => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+        if (!step) return
+        const next = tabs[(i + step + tabs.length) % tabs.length]!
+        next.focus()
+        setActivityTab(next.dataset.tab as ActivityTab)
+      }
+    })
+    renderActivityTab(out)
+  }
+  panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = () => setActivity(false)
+}
+
+function setActivityTab(tab: ActivityTab) {
+  if (tab === activityTab) return
+  activityTab = tab
+  writePref('actividad-pestana', tab)
+  panelBody.querySelectorAll<HTMLButtonElement>('[role="tab"]').forEach((b) => {
+    const selected = b.dataset.tab === tab
+    b.setAttribute('aria-selected', String(selected))
+    b.tabIndex = selected ? 0 : -1
+  })
+  panelBody.querySelector('#activity-tab')?.setAttribute('aria-labelledby', `tab-${tab}`)
+  updateCorridorLayers()
+  renderLegend()
+  const a = state.activity
+  renderActivityTab(a && state.live ? bikesOut(a.fleet, state.live.stations.values()) : null)
+}
+
+/** Solo el contenido de la pestaña: cambiar de pestaña no redibuja el resto del panel. */
+function renderActivityTab(out: number | null) {
+  const body = panelBody.querySelector<HTMLElement>('#activity-tab')
+  const a = state.activity
+  if (!body || !a) return
+  const now = new Date()
+  const kind = dayTypeOf(now, state.holidays)
+  const days = Math.max(1, Math.round(a.observedDays))
+  const loading = '<p class="muted">Todavía no hay datos.</p>'
+  if (activityTab === 'ahora') {
+    body.innerHTML = `${rescueSection(now) || loading}
+      <p class="muted">En el mapa, cada estación es más grande cuanto más se mueve, en rojo si a esta hora
+        se suele vaciar y en azul si se suele llenar.</p>`
+  } else if (activityTab === 'tipico') {
+    const typical = a.typical[kind]
+    const peak = typical ? peakBucket(typical.inUse) : null
+    const lend = topStations(a, 'departures', 8)
+    const take = topStations(a, 'arrivals', 8)
+    const scale = Math.max(...lend.map((r) => r.perDay), ...take.map((r) => r.perDay), 1)
+    body.innerHTML = `
       ${
         typical
           ? `<h3>Un ${DAY_LABEL[kind]} típico</h3>
@@ -676,35 +740,36 @@ function renderActivity() {
              <div id="activity-chart"></div>`
           : ''
       }
-      <p class="muted">En el mapa, cada estación es más grande cuanto más se mueve, en rojo si a esta hora
-        se suele vaciar y en azul si se suele llenar.</p>
       <p>Se hacen al menos <strong>${formatInt(a.departuresPerDay)}</strong> préstamos por día.</p>
       <h3>Dónde más se presta</h3>
       ${rankList(lend, scale)}
       <h3>Dónde más se devuelve</h3>
       ${rankList(take, scale)}
-      ${corridorSection()}
       <p class="note">Cómo se calcula: el feed oficial no publica viajes ni dónde está cada bici, así que
-        comparamos cuántas bicis tiene cada estación entre una foto y la siguiente. Es un mínimo: si en esos
-        5 minutos alguien retira y otro devuelve en la misma estación, no se ve. Los cambios de 6 bicis o más
-        son reposiciones con camión y no cuentan. "En la calle" incluye las que están en el taller.</p>`
-    const chart = panelBody.querySelector<HTMLElement>('#activity-chart')
+        comparamos cuántas bicis tiene cada estación entre una foto y la siguiente, en los últimos ${days}
+        ${days === 1 ? 'día' : 'días'}. Es un mínimo: si en esos 5 minutos alguien retira y otro devuelve en la
+        misma estación, no se ve. Los cambios de 6 bicis o más son del camión y no cuentan. "En la calle"
+        incluye las que están en el taller.</p>`
+    const chart = body.querySelector<HTMLElement>('#activity-chart')
     if (chart && typical)
       renderActivityChart(chart, {
         inUse: typical.inUse,
         departures: typical.departures,
         bucketMinutes: a.bucketMinutes,
-        nowBucket,
+        nowBucket: bucketOf(now, a.bucketMinutes),
         nowValue: out,
       })
-    panelBody.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
-      b.onclick = () => select(Number(b.dataset.id))
-    })
-    panelBody.querySelectorAll<HTMLButtonElement>('.rank button[data-corridor]').forEach((b) => {
-      b.onclick = () => focusCorridor(Number(b.dataset.corridor), true)
-    })
+  } else if (activityTab === 'camion') {
+    body.innerHTML = truckSection() || loading
+  } else {
+    body.innerHTML = corridorSection() || loading
   }
-  panelBody.querySelector<HTMLButtonElement>('.close')!.onclick = () => setActivity(false)
+  body.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
+    b.onclick = () => select(Number(b.dataset.id))
+  })
+  body.querySelectorAll<HTMLButtonElement>('button[data-corridor]').forEach((b) => {
+    b.onclick = () => focusCorridor(Number(b.dataset.corridor), true)
+  })
 }
 
 const SHOWN_CORRIDORS = 8
@@ -729,8 +794,7 @@ function truckSection(): string {
   const hours = busyHours(t.byHour)
   const items = truckPatterns(t).slice(0, SHOWN_TRUCKS)
   const days = t.days.habil.length + t.days.finde.length
-  return `<h3>🚚 Camión de reposición</h3>
-    <p>Se ven ~${formatInt(t.visitsPerDay)} reposiciones por día que mueven ~${formatInt(t.bikesPerDay ?? 0)}
+  return `<p>Se ven ~${formatInt(t.visitsPerDay)} reposiciones por día que mueven ~${formatInt(t.bikesPerDay ?? 0)}
       bicis${hours.length ? `, sobre todo a las ${hours.join(', ').replace(/, ([^,]*)$/, ' y $1')} h` : ''}.</p>
     ${
       items.length
@@ -920,9 +984,10 @@ function renderLegend() {
       (f) =>
         `<span><b class="dot" style="background:${FLOW_STYLE[f].color}" aria-hidden="true"></b>${FLOW_STYLE[f].label}</span>`,
     )
-    const corridorKey = state.corridors?.corridors.length
-      ? `<span><i class="corridor-key" aria-hidden="true"></i>Sin ciclovía, mucho uso estimado</span>`
-      : ''
+    const corridorKey =
+      corridorsShown() && state.corridors?.corridors.length
+        ? `<span><i class="corridor-key" aria-hidden="true"></i>Sin ciclovía, mucho uso estimado</span>`
+        : ''
     $('#legend').innerHTML = `<span class="legend-title">A esta hora, la estación:</span>${flows.join('')}
       <span class="legend-title">Tamaño y número: cuánto se mueve (préstamos + devoluciones por día)</span>${corridorKey}${lanesButton()}`
     $('#legend').querySelector<HTMLButtonElement>('.lanes-toggle')!.onclick = toggleLanes

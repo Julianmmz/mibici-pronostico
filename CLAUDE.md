@@ -229,6 +229,13 @@ operador, Bike to Bike).
   Node da 12 h, `truckPatterns`). Sección "🚚 Camión de reposición" en Actividad después del rescate
   (por día, horas, hasta 6 horarios fijo/a veces, clic abre la estación) y línea "🚚 Camión" en el panel
   de estación (horarios + último paso). `camion.json` se carga con `activity.json` y `rescate.json`.
+- **Panel de Actividad en pestañas** (a Julián no le gustaba todo junto): arriba fijo "bicis en la calle
+  ahora", abajo pestañas Ahora (rescate + explicación del mapa), Día típico (gráfico, préstamos/día,
+  rankings, nota), Camión y Ciclovías (`ACTIVITY_TABS`; `role="tablist"`, flechas izquierda/derecha;
+  elegida en localStorage `actividad-pestana`). Cambiar de pestaña solo redibuja `#activity-tab`
+  (`renderActivityTab`), no el panel. Las líneas violetas de corredores y su entrada en la leyenda solo
+  se ven en la pestaña Ciclovías (`corridorsShown`, `updateCorridorLayers`). Probado en 3 tamaños: quieta,
+  panel dibujado 1 vez, sin errores.
 - **`refreshMap` encadena los `setData`**: dos seguidos (datos principales y actividad al abrir con
   `?actividad`) dejaban zonas del mapa con datos viejos en MapLibre 6. Probado: con la cadena se ve bien.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia
