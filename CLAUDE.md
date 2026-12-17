@@ -197,7 +197,7 @@ operador, Bike to Bike).
   el recorrido, `renderTrip(true)` redibuja con el plan ya calculado (no recalcula ni vuelve a pedir); al
   cargar las ciclovías, un viaje ya armado pide su recorrido una sola vez más. Probado: el panel se dibuja 3
   veces al cargar y después queda quieto; 6 pedidos de recorrido por viaje.
-- Actividad: `src/activity.ts` (lógica pura con tests: `bikesOut` = flota − bicis estacionadas
+- Actividad (historia: hoy vive en "Cómo se mueve Rosario", ver abajo): `src/activity.ts` (lógica pura con tests: `bikesOut` = flota − bicis estacionadas
   habilitadas o no, `topStations`, `peakBucket`) sobre `data/derived/activity.json`, que se pide después de
   lo principal. Botón "📊 Actividad" en la barra (`?actividad`, cierra el viaje y al revés): bicis en la calle
   ahora, gráfico del día típico (`renderActivityChart` en `chart.ts`, una serie con área suave y "ahora"),
@@ -229,21 +229,24 @@ operador, Bike to Bike).
   Node da 12 h, `truckPatterns`). Sección "🚚 Camión de reposición" en Actividad después del rescate
   (por día, horas, hasta 6 horarios fijo/a veces, clic abre la estación) y línea "🚚 Camión" en el panel
   de estación (horarios + último paso). `camion.json` se carga con `activity.json` y `rescate.json`.
-- **Panel de Actividad en pestañas** (a Julián no le gustaba todo junto): arriba fijo "bicis en la calle
-  ahora", abajo pestañas Ahora (rescate + explicación del mapa), Día típico (gráfico, préstamos/día,
-  rankings, nota), Camión y Ciclovías (`ACTIVITY_TABS`; `role="tablist"`, flechas izquierda/derecha;
-  elegida en localStorage `actividad-pestana`). Cambiar de pestaña solo redibuja `#activity-tab`
-  (`renderActivityTab`), no el panel. Las líneas violetas de corredores y su entrada en la leyenda solo
-  se ven en la pestaña Ciclovías (`corridorsShown`, `updateCorridorLayers`). Probado en 3 tamaños: quieta,
-  panel dibujado 1 vez, sin errores.
-- **Bici al rescate en el mapa** (paso 1 del rediseño: lo útil en el mapa, el análisis aparte): en el mapa
-  normal (ni actividad ni viaje), anillo magenta (#e24d8b / #ee7fac, capa `stations-rescue` debajo de las
-  estaciones, propiedad `rescue`) en las estaciones donde ayudás según el modo (`NEED_FOR_MODE`: retirar →
-  las que se llenan, dejar → las que se vacían), entrada en la leyenda y aviso flotante `#rescue-chip`
-  (`chipText`; cada clic abre la siguiente, × lo oculta hasta recargar). Arriba a la izquierda en compu; en
-  celular abajo a la izquierda y se oculta con la hoja abierta. `renderChip` corre en cada `refreshMap`
-  (también al empezar y terminar un viaje). Probado en 3 tamaños: quieta, sin errores. Paso 2 (después de
-  que Julián lo pruebe): página aparte "📊 Cómo se mueve Rosario" con Día típico, Camión y Ciclovías.
+- **Bici al rescate en el mapa** (paso 1 del rediseño: lo útil en el mapa, el análisis aparte): anillo
+  magenta (#e24d8b / #ee7fac, capa `stations-rescue` debajo de las estaciones, propiedad `rescue`) en las
+  estaciones donde ayudás según el modo (`NEED_FOR_MODE`: retirar → las que se llenan, dejar → las que se
+  vacían), entrada en la leyenda y aviso flotante `#rescue-chip` (`chipText`; cada clic abre la siguiente,
+  × lo oculta hasta recargar). No durante un viaje. Arriba a la izquierda en compu; en celular abajo a la
+  izquierda y se oculta con la hoja abierta. `renderChip` corre en cada `refreshMap`.
+- **"Cómo se mueve Rosario"** (paso 2): página aparte `web/analisis.html` + `src/analysis.ts` (Vite
+  multipágina en `vite.config.ts`), tipo informe que se desplaza. A Julián no le gustaba el panel de
+  Actividad (primero todo junto, después en pestañas): costaba encontrar las cosas. Ahora el mapa queda
+  para el uso diario (retirar, dejar, viaje, cerca mío, rescate) y el botón "📊 Cómo se mueve Rosario" es
+  un link; `?actividad` redirige a la página nueva. Secciones: números (en la calle ahora, préstamos/día,
+  flota), selector de tipo de día fijo arriba (gráfico y mapa), día típico, mapa de estaciones que se
+  vacían/llenan con control de hora (clic → popup con link `./?estacion=ID`), rankings, camión, mapa de
+  ciclovías + corredores (clic en la lista o la línea lo resalta y encuadra) y acierto del rescate. Los
+  mapas usan `cooperativeGestures` (textos en español) para no capturar el desplazamiento de la página.
+  Textos en `src/report.ts` (funciones puras con tests); lo compartido entre páginas en `src/ui.ts`
+  (estilos y colores del mapa, `laneLayer`, `FLOW_STYLE`, formatos, preferencias). Probado en 3 tamaños:
+  quieta al cargar, sin errores.
 - **`refreshMap` encadena los `setData`**: dos seguidos (datos principales y actividad al abrir con
   `?actividad`) dejaban zonas del mapa con datos viejos en MapLibre 6. Probado: con la cadena se ve bien.
 - `.github/workflows/pages.yml` publica en https://julianmmz.github.io/mibici-pronostico/ cuando cambia

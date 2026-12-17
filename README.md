@@ -63,13 +63,14 @@ Feed GBFS oficial ──> recolector (Actions, cada 5 min) ──> data/status/*
   viajes, el servidor de recorridos daba tiempos más largos (~13 km/h) y Google más cortos (~17 km/h).
   Nominatim encuentra bien lugares ("Monumento a la Bandera") y direcciones cargadas en OSM; muchas
   alturas de Rosario no lo están, y las esquinas ("Oroño y Rioja") no las encuentra.
-- **Actividad:** cuántas bicis hay en la calle ahora (≈ flota − bicis en estaciones), un día típico de
-  bicis en la calle con el pico marcado, préstamos por día y las estaciones que más prestan y reciben (cada
-  una lleva a su panel, que también muestra cuántas presta y recibe por día). El feed no publica viajes:
-  se estima comparando el estado de cada estación entre fotos seguidas, sin contar las reposiciones con
-  camión. Es un mínimo, y "en la calle" incluye las bicis en el taller (`?actividad`).
-  Con la vista abierta, el mapa cambia: cada estación es más grande cuanto más se mueve y se pinta según
-  si a esta hora (de un día del mismo tipo) suele vaciarse (rojo), quedar pareja (gris) o llenarse (azul).
+- **Cómo se mueve Rosario** (`analisis.html`, botón "📊" de la barra): una página aparte, tipo informe,
+  separada del mapa de uso diario. Bicis en la calle ahora (≈ flota − bicis en estaciones), préstamos por
+  día, un día típico con el pico marcado (hábil, sábado o domingo), un mapa de qué estaciones se vacían
+  (rojo) o se llenan (azul) a la hora que elijas, con el tamaño según cuánto se mueven, las que más
+  prestan y reciben, el camión de reposición, dónde faltan ciclovías y qué tan bien acierta "Bici al
+  rescate". El feed no publica viajes: se estima comparando el estado de cada estación entre fotos
+  seguidas, sin contar las reposiciones con camión. Es un mínimo, y "en la calle" incluye las bicis en el
+  taller. Los mapas del informe no capturan la rueda del mouse (zoom con Ctrl + rueda o dos dedos).
 - El estado se refleja en la URL (`?modo=dejar&estacion=12`) para compartir un link directo.
 - Los estados no dependen solo del color: cada estación lleva su número y cada estado su etiqueta.
 - **Clima:** temperatura y estado del tiempo en la barra de arriba, con aviso si se viene lluvia en las
@@ -143,9 +144,10 @@ entre Avellaneda y Paraguay y la Avenida Belgrano. Es una estimación del camino
 
 ### Bici al rescate
 
-Como Bike Angels de Citi Bike: la vista de actividad muestra qué estaciones se están por quedar sin bicis
-(si terminás tu viaje cerca, devolvé ahí) y cuáles se están llenando (si salís de por ahí, retirá de esa),
-y el panel de cada estación avisa lo mismo. La regla es simple: las bicis de ahora más lo que la estación
+Como Bike Angels de Citi Bike: en el mapa, un anillo magenta marca dónde ayudás según lo que quieras
+hacer. Si querés retirar, las estaciones que se están llenando; si querés dejar, las que se están por
+quedar sin bicis. Un aviso flotante dice cuántas hay y te lleva de una a otra, y el panel de cada estación
+explica qué hacer. La regla es simple: las bicis de ahora más lo que la estación
 suele ganar o perder en la próxima hora. `mibici.rescate` mide cada día qué tan seguido acierta dejando
 afuera un día por vez: con los primeros dos días hábiles, cuando avisa que una estación se vacía acierta
 el 32 % de las veces y anticipa un tercio de los casos, contra 1,7 % al azar.
@@ -157,7 +159,7 @@ de golpe. `mibici.camion` lo detecta, descarta los saltos que se deshacen a los 
 feed, que resultaron ser casi 4 de cada 10) y busca horarios que se repitan. En los primeros días: ~12
 reposiciones por día que mueven ~84 bicis, sobre todo a las 7, 9, 16 y de 19 a 21; el único horario fijo
 hasta ahora es Paseo Pellegrini, que recibe ~7 bicis entre las 19 y las 20:45 los días hábiles. Se ve en
-la vista de actividad y en el panel de cada estación ("Último paso: hoy a las 19:01 dejó 7").
+"Cómo se mueve Rosario" y en el panel de cada estación ("Último paso: hoy a las 19:01 dejó 7").
 
 ## Datos
 
@@ -231,7 +233,7 @@ npm run build
 - [x] Búsqueda por dirección y recorrido por calles en el planificador.
 - [x] Ciclovías en el mapa y recorridos que las prefieren cuando vale la pena.
 - [x] Análisis de dónde faltan ciclovías (viajes estimados).
-- [x] Corredores sin ciclovía en el mapa (vista de actividad).
+- [x] Corredores sin ciclovía en un mapa (página "Cómo se mueve Rosario").
 - [x] Bici al rescate: dónde devolver o retirar para equilibrar el sistema.
 - [x] Reposiciones con camión: cuándo pasa y si tiene horario fijo.
 - [ ] Bici al rescate en el planificador de viaje.

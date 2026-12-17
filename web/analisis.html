@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta
+      name="description"
+      content="Cómo se usan las bicis públicas de Rosario: un día típico, qué estaciones se vacían y se llenan, el camión de reposición y dónde faltan ciclovías."
+    />
+    <title>Cómo se mueve Rosario · Mi Bici Pronóstico</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Tema antes del primer pintado, para que no haya un destello claro (la lógica completa está en theme.ts).
+      try {
+        const t = localStorage.getItem('tema')
+        document.documentElement.dataset.theme =
+          t === 'light' || t === 'dark'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+      } catch {}
+    </script>
+  </head>
+  <body class="report-page">
+    <header class="topbar">
+      <a class="locate back-link" href="./">← Volver al mapa</a>
+      <div class="brand">
+        <h1>Mi Bici Pronóstico</h1>
+        <p>Bicis públicas de Rosario</p>
+      </div>
+      <button id="theme" class="theme" aria-label="Cambiar tema"></button>
+    </header>
+
+    <main class="report">
+      <h1>📊 Cómo se mueve Rosario</h1>
+      <p class="lead">
+        Lo que dicen los datos abiertos de Mi Bici Tu Bici sobre cómo se usan las bicis públicas. El feed
+        oficial no publica viajes: todo sale de mirar cuántas bicis tiene cada estación cada 5 minutos.
+      </p>
+      <nav class="toc" aria-label="Secciones">
+        <a href="#dia">Un día típico</a><a href="#estaciones">Estaciones</a><a href="#camion">Camión</a
+        ><a href="#ciclovias">Ciclovías</a><a href="#rescate">Bici al rescate</a>
+      </nav>
+      <div id="stats" class="stats"><p class="muted">Cargando datos…</p></div>
+
+      <div class="day-pick">
+        <span>Mirar un</span>
+        <div class="mode" role="group" aria-label="Tipo de día">
+          <button data-kind="habil" aria-pressed="false">Día hábil</button>
+          <button data-kind="sabado" aria-pressed="false">Sábado</button>
+          <button data-kind="domingo" aria-pressed="false">Domingo</button>
+        </div>
+      </div>
+
+      <section id="dia" aria-labelledby="dia-title">
+        <h2 id="dia-title">Un día típico</h2>
+        <p id="peak"></p>
+        <div id="activity-chart"></div>
+        <p class="note" id="activity-note"></p>
+      </section>
+
+      <section id="estaciones" aria-labelledby="estaciones-title">
+        <h2 id="estaciones-title">Qué estaciones se vacían y cuáles se llenan</h2>
+        <p>
+          Cada estación es más grande cuanto más se mueve. El color dice si a esa hora suele perder bicis
+          (rojo) o ganarlas (azul). Tocá una para ver el detalle.
+        </p>
+        <label class="hour-pick"
+          >A las <strong id="hour-label"></strong>
+          <input id="hour" type="range" min="0" max="23" step="1" aria-describedby="hour-label"
+        /></label>
+        <p id="flow-empty" class="muted" hidden></p>
+        <div class="map-box">
+          <div id="flow-map" class="report-map" aria-label="Mapa de estaciones por hora"></div>
+        </div>
+        <div id="flow-legend" class="legend inline-legend"></div>
+        <div class="two-col">
+          <div>
+            <h3>Dónde más se presta</h3>
+            <div id="lend"></div>
+          </div>
+          <div>
+            <h3>Dónde más se devuelve</h3>
+            <div id="take"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="camion" aria-labelledby="camion-title">
+        <h2 id="camion-title">🚚 El camión de reposición</h2>
+        <div id="truck"><p class="muted">Cargando…</p></div>
+      </section>
+
+      <section id="ciclovias" aria-labelledby="ciclovias-title">
+        <h2 id="ciclovias-title">Dónde faltan ciclovías</h2>
+        <p id="corridor-intro"></p>
+        <div class="map-box">
+          <div
+            id="corridor-map"
+            class="report-map"
+            aria-label="Mapa de ciclovías y calles sin ciclovía"
+          ></div>
+        </div>
+        <div class="legend inline-legend">
+          <span><i class="lane-key" aria-hidden="true"></i>Ciclovía (OpenStreetMap)</span>
+          <span><i class="corridor-key" aria-hidden="true"></i>Sin ciclovía, mucho uso estimado</span>
+        </div>
+        <div id="corridors"><p class="muted">Cargando…</p></div>
+      </section>
+
+      <section id="rescate" aria-labelledby="rescate-title">
+        <h2 id="rescate-title">🦸 Bici al rescate</h2>
+        <p>
+          En el mapa, las estaciones con anillo magenta están por quedarse sin bicis o sin lugar: si retirás o
+          dejás ahí, ayudás a que no falten, sin esperar al camión.
+        </p>
+        <p id="rescue-accuracy"></p>
+        <p><a href="./">Ver en el mapa cuáles necesitan ayuda ahora →</a></p>
+      </section>
+    </main>
+
+    <footer class="credits">
+      Proyecto independiente con datos abiertos (GBFS) de Mi Bici Tu Bici ·
+      <a href="https://github.com/Julianmmz/mibici-pronostico">Código y datos</a> · Calles y ciclovías:
+      <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>
+    </footer>
+    <script type="module" src="/src/analysis.ts"></script>
+  </body>
+</html>
