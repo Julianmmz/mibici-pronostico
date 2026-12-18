@@ -312,3 +312,4 @@ observed_at,station_id,bikes,docks,bikes_disabled,docks_disabled,renting,returni
 2026-12-18T06:01:02Z,57,7,9,0,4,1,1
 2026-12-18T06:01:02Z,74,8,9,0,3,1,1
 2026-12-18T06:01:02Z,85,10,9,0,1,1,1
+2026-12-18T06:05:01Z,76,9,11,0,0,1,1
