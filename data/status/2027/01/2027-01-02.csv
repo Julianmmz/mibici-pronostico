@@ -499,3 +499,4 @@ observed_at,station_id,bikes,docks,bikes_disabled,docks_disabled,renting,returni
 2027-01-02T07:31:01Z,47,10,8,0,2,1,1
 2027-01-02T07:31:01Z,68,4,9,0,3,0,1
 2027-01-02T07:31:01Z,77,10,10,0,0,1,1
+2027-01-02T07:35:01Z,73,2,13,0,1,0,1
